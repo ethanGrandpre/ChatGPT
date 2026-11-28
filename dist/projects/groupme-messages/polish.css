@@ -182,3 +182,100 @@ dialog{border-radius:18px!important;border-color:var(--line)!important;backgroun
 .context-effect i{animation-duration:var(--effect-time,1.2s)}.context-effect[popover]{margin:0;padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:transparent;color:inherit}#context-duration{width:100%;min-height:36px;padding:0;accent-color:var(--accent)}#context-duration-value{float:right;font-size:11px;color:var(--muted)}.context-emoji-row input{width:42%;min-width:0}.context-emoji-row span{flex:1;min-width:0}.context-emoji-row button,#context-preview-stop{min-height:44px;padding:8px;border:1px solid var(--line);border-radius:10px;font-size:11px}#context-preview-stop{margin-right:8px}
 
 #context-origin{width:100%;min-height:44px;font-size:14px}#bubble-controls input{width:100%;min-height:36px;padding:0;accent-color:var(--accent)}#bubble-controls output{float:right;font-size:11px;color:var(--muted)}.context-effect i.context-bubble{animation:context-bubble-rise var(--bubble-life,1.2s) linear both;--turn:0deg!important}.context-message-sample{position:fixed;left:50%;top:70%;transform:translateX(-50%);padding:14px 24px;border:1px solid #666;border-radius:18px;background:#242424;color:#fff;font:14px/1.5 system-ui;box-shadow:0 4px 16px #0003}@keyframes context-bubble-rise{0%{opacity:0;transform:translate(-50%,0) scale(.65)}15%{opacity:1}65%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--bubble-drift)),var(--bubble-rise)) scale(1.1)}}
+
+/* Give navigation its own surface and keep the thread visually quiet. */
+.conversation-search {
+  position: relative;
+  display: block;
+  margin: 12px 0 14px;
+}
+.conversation-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.conversation-search #search {
+  width: 100%;
+  margin: 0;
+  padding-inline-start: 39px;
+  border-color: var(--line);
+}
+#groups .conversation-row[aria-pressed=true] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+#groups .conversation-row:has(.unread-badge) {
+  font-weight: 650;
+}
+#groups .conversation-row[aria-expanded=true] .group-chevron {
+  color: var(--text);
+}
+.chat-actions {
+  display: contents;
+}
+#topic-bar #topic-tabs:hover,
+.chat-head button:hover:not(:disabled) {
+  background: var(--hover);
+}
+#compose .composer-shell {
+  border-radius: 22px;
+}
+
+@media (min-width: 651px) {
+  .chat-layout {
+    grid-template-columns: clamp(200px, 24vw, 290px) minmax(0, 1fr);
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .chat-layout > aside {
+    padding: 18px 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--chat-surface);
+  }
+  .chat-layout > aside :is(h1, #account) {
+    margin-inline: 4px;
+  }
+  .chat-layout > main {
+    padding: 10px clamp(12px, 2vw, 28px) 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 650px) {
+  .chat-actions {
+    display: none;
+  }
+  .chat-app[data-tools=open] .chat-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    flex: 0 0 100%;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--chat-surface);
+  }
+  .chat-app[data-tools=open] .chat-actions > button {
+    min-width: 0;
+    width: 100%;
+    padding-inline: 4px;
+    border-radius: 9px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .chat-app[data-tools=open] .chat-head .chat-actions #pin-chat {
+    width: 100%;
+  }
+  .chat-app[data-tools=open] #pin-chat #pin-label {
+    display: inline;
+  }
+  #chat-tools[aria-expanded=true] {
+    background: var(--chat-selected);
+  }
+}
