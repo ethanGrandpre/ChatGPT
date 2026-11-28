@@ -23,7 +23,38 @@ function apply(){if(!state.opened||typeof state.opened!=='object'||Array.isArray
 const insideDesktop=new URLSearchParams(location.search).has('desktop')||window.top!==window.self;
 function projects(){return [...discovered,...state.custom].filter(p=>!state.hidden.includes(p.id)&&(!insideDesktop||(p.id!=='desktop'&&!String(p.url||'').includes('projects/desktop')&&!String(p.runUrl||'').includes('projects/desktop')))).map(p=>({...p,...state.overrides[p.id]}))}
 function safeURL(v){try{const url=new URL(v,location.href);return ['http:','https:'].includes(url.protocol)?url.href:null}catch{return null}}
-function render(){const all=projects();$('#project-count').textContent=all.length;$('#collection-filter').innerHTML=['All projects','Favorites','Recently opened',...state.collections].map(c=>`<option value="${esc(c)}" ${scope===c?'selected':''}>${esc(c)}</option>`).join('');const list=all.filter(p=>(scope==='All projects'||scope==='Favorites'&&state.favorites.includes(p.id)||scope==='Recently opened'&&state.opened[p.id]||p.collection===scope)&&`${p.name} ${p.description} ${p.collection}`.toLowerCase().includes(query.toLowerCase()));list.sort((a,b)=>scope==='Recently opened'||state.sort==='recent'?(state.opened[b.id]||0)-(state.opened[a.id]||0):state.sort==='name'?a.name.localeCompare(b.name):(state.order.indexOf(a.id)<0?999:state.order.indexOf(a.id))-(state.order.indexOf(b.id)<0?999:state.order.indexOf(b.id)));$('#sort-projects').value=state.sort;$('#results-count').textContent=`${list.length} of ${all.length} projects`;$('#clear-filters').hidden=!query&&scope==='All projects';$$('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===scope);b.setAttribute('aria-pressed',String(b.dataset.view===scope))});
+function renderContinue(all){
+  const section = $('#continue-projects');
+  const links = $('#continue-links');
+  const recent = all
+    .filter(project => Number.isFinite(state.opened[project.id]) && state.opened[project.id] > 0)
+    .sort((a, b) => state.opened[b.id] - state.opened[a.id])
+    .map(project => ({project, url: safeURL(project.runUrl || project.url)}))
+    .filter(item => item.url)
+    .slice(0, 3);
+  section.hidden = scope !== 'All projects' || Boolean(query.trim()) || recent.length === 0;
+  if(section.hidden){
+    links.replaceChildren();
+    return;
+  }
+
+  links.replaceChildren(...recent.map(({project, url}) => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    const name = document.createElement('span');
+    const arrow = document.createElement('span');
+    link.href = url;
+    name.textContent = project.name;
+    arrow.textContent = '→';
+    arrow.setAttribute('aria-hidden', 'true');
+    link.append(name, arrow);
+    link.addEventListener('click', () => recordOpen(project.id));
+    item.append(link);
+    return item;
+  }));
+}
+
+function render(){const all=projects();renderContinue(all);$('#project-count').textContent=all.length;$('#collection-filter').innerHTML=['All projects','Favorites','Recently opened',...state.collections].map(c=>`<option value="${esc(c)}" ${scope===c?'selected':''}>${esc(c)}</option>`).join('');const list=all.filter(p=>(scope==='All projects'||scope==='Favorites'&&state.favorites.includes(p.id)||scope==='Recently opened'&&state.opened[p.id]||p.collection===scope)&&`${p.name} ${p.description} ${p.collection}`.toLowerCase().includes(query.toLowerCase()));list.sort((a,b)=>scope==='Recently opened'||state.sort==='recent'?(state.opened[b.id]||0)-(state.opened[a.id]||0):state.sort==='name'?a.name.localeCompare(b.name):(state.order.indexOf(a.id)<0?999:state.order.indexOf(a.id))-(state.order.indexOf(b.id)<0?999:state.order.indexOf(b.id)));$('#sort-projects').value=state.sort;$('#results-count').textContent=`${list.length} of ${all.length} projects`;$('#clear-filters').hidden=!query&&scope==='All projects';$$('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===scope);b.setAttribute('aria-pressed',String(b.dataset.view===scope))});
 $('#projects').innerHTML=list.map(p=>`<article class="project-row" draggable="true" data-marker="${marker(p)}" data-symbol="${Object.hasOwn(projectSymbols,p.symbol)?p.symbol:'folder'}" data-id="${esc(p.id)}"><span class="drag-handle" aria-hidden="true" title="Drag to reorder">⠿</span><button class="quick-favorite" data-star="${esc(p.id)}" aria-label="${state.favorites.includes(p.id)?'Unfavorite':'Favorite'} ${esc(p.name)}" aria-pressed="${state.favorites.includes(p.id)}">${state.favorites.includes(p.id)?'★':'☆'}</button><span class="project-icon" aria-hidden="true">${Object.hasOwn(projectSymbols,p.symbol)?projectSymbols[p.symbol]:icons.folder}</span><a class="project-link" href="${esc(safeURL(p.url)||'#')}" data-project="${esc(p.id)}"><span class="project-name">${marker(p)!=='none'?'<span class="project-marker" aria-hidden="true"></span>':''}${esc(p.name)}${state.favorites.includes(p.id)?'<span class="favorite-mark" aria-label="Favorite">☆</span>':''}</span>${p.description?`<span class="project-description">${esc(p.description)}</span>`:''}</a><span class="project-collection">${esc(p.collection)}</span><a class="quick-run" data-launch="${esc(p.id)}" href="${esc(safeURL(p.runUrl||p.url)||'#')}" aria-label="${p.runUrl?'Run':'Open'} ${esc(p.name)}">${p.runUrl?'Run':'Open'}</a><button class="project-menu" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">···</button></article>`).join('')+(list.length?'':`<div class="empty"><p>${query?'No projects match your search.':scope==='Favorites'?'Star a project to keep it here.':scope==='Recently opened'?'Open or run a project to see it here.':'No projects here yet.'}</p>${query||scope!=='All projects'?'<button class="secondary" id="empty-reset">Show all projects</button>':'<button class="secondary" id="empty-add">Add project</button>'}</div>`);
 if($('#empty-reset'))$('#empty-reset').onclick=clearFilters;$$('[data-star]').forEach(b=>b.onclick=()=>{const id=b.dataset.star;state.favorites=state.favorites.includes(id)?state.favorites.filter(x=>x!==id):[...state.favorites,id];save()});$$('[data-launch]').forEach(a=>a.onclick=()=>recordOpen(a.dataset.launch));
 $$('[data-edit]').forEach(el=>el.onclick=()=>projectModal(el.dataset.edit));if($('#empty-add'))$('#empty-add').onclick=()=>projectModal();$$('[data-project]').forEach(el=>el.onclick=e=>{if(!safeURL(projects().find(p=>p.id===el.dataset.project)?.url)){e.preventDefault();projectModal(el.dataset.project)}else recordOpen(el.dataset.project)});
@@ -57,3 +88,7 @@ document.addEventListener('dock-appearance',()=>{if(typeof state!=='undefined'){
 window.addEventListener('storage',e=>{if((e.key==='dock-v1'||e.key===null)&&!$('#modal').open){const next=unpackState(DockAppearance.read());state={...structuredClone(defaults),...next};apply();render()}});
 
 $('#modal').addEventListener('cancel',()=>{onModalDismiss();onModalDismiss=()=>{}});
+
+window.addEventListener('pageshow', event => {
+  if(event.persisted)render();
+});
