@@ -1,0 +1,231 @@
+/* The inbox stays anchored while conversations and messages scroll independently. */
+.chat-app {
+  --inbox-bg: color-mix(in srgb, var(--text) 4%, var(--bg));
+  --inbox-card: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  --thread-bloom: color-mix(in srgb, var(--accent) 5%, transparent);
+  --composer-bg: color-mix(in srgb, var(--text) 4%, var(--bg));
+}
+.chat-app > header .workspace-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.45px;
+}
+.workspace-brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.chat-layout > aside {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.inbox-controls {
+  flex: none;
+}
+.inbox-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.inbox-list #groups {
+  max-height: none;
+  overflow: visible;
+}
+.chat-layout > aside h1 {
+  margin: 0 0 10px;
+  font-size: 28px;
+  font-weight: 680;
+  letter-spacing: -.045em;
+  line-height: 1.18;
+}
+.inbox-controls #account {
+  font-size: 11px;
+  margin: 9px 2px 0;
+}
+.inbox-controls #list-status {
+  margin: 4px 2px 8px;
+}
+.inbox-controls .conversation-tabs {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 11px;
+  margin: 0;
+}
+.inbox-controls .conversation-tabs button {
+  border-radius: 7px;
+  font-weight: 550;
+}
+.inbox-controls .conversation-tabs button[aria-pressed=true] {
+  background: var(--hover);
+  box-shadow: none;
+  font-weight: 700;
+}
+.inbox-controls .conversation-search {
+  margin: 12px 0 7px;
+}
+.inbox-controls #search {
+  background: var(--bg);
+}
+#groups .conversation-row {
+  border-radius: 12px;
+}
+#groups .conversation-row[aria-pressed=true] {
+  background: var(--inbox-card);
+  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
+}
+#groups .conversation-row:has(.unread-badge) {
+  font-weight: 700;
+}
+#groups .conversation-preview {
+  margin-top: 2px;
+}
+#groups .sidebar-topics {
+  margin-left: 26px;
+  padding-left: 10px;
+}
+.chat-head #title {
+  font-weight: 680;
+  letter-spacing: -.035em;
+}
+.chat-head button:not(.mobile-back) {
+  border-radius: 9px;
+}
+.chat-empty img {
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px var(--line), 0 12px 30px color-mix(in srgb, var(--text) 12%, transparent);
+}
+.chat-empty h2 {
+  margin: 17px 0 0;
+  color: var(--text);
+  font-weight: 650;
+  font-size: clamp(22px, 3vw, 34px);
+  letter-spacing: -.05em;
+}
+.chat-empty p {
+  margin: 6px 0 0;
+}
+.message-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.message-day::before,
+.message-day::after {
+  content: '';
+  width: min(76px, 16%);
+  height: 1px;
+  background: var(--line);
+}
+#compose .composer-shell {
+  background: var(--composer-bg);
+  border-radius: 17px;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 6%, transparent);
+}
+#compose .composer-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+@media (min-width: 651px) {
+  .chat-app {
+    max-width: none;
+    padding: 0;
+  }
+  .chat-app > header {
+    height: 60px;
+    min-height: 60px;
+    padding: 0 clamp(18px, 2.4vw, 36px);
+    background: var(--bg);
+  }
+  .chat-layout {
+    grid-template-columns: clamp(218px, 24vw, 332px) minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  .chat-layout > aside {
+    padding: 22px 14px 12px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--inbox-bg);
+  }
+  .inbox-controls,
+  .inbox-list {
+    padding-inline: 3px;
+  }
+  .chat-layout > main {
+    padding: 14px clamp(16px, 2.6vw, 44px) 20px;
+    border: 0;
+    border-radius: 0;
+    background: radial-gradient(ellipse at top, var(--thread-bloom), transparent 58%) var(--bg);
+  }
+  .chat-head {
+    padding-bottom: 10px;
+  }
+  .chat-head h2 {
+    font-size: clamp(18px, 1.65vw, 25px);
+  }
+  .chat-app[data-width=focused] #compose {
+    width: min(100%, 760px);
+    align-self: center;
+  }
+}
+
+@media (max-width: 650px) {
+  .chat-app[data-panel=list] {
+    background: var(--inbox-bg);
+  }
+  .chat-app > header {
+    min-height: 56px;
+    height: 56px;
+  }
+  .chat-layout > aside {
+    padding-top: 20px;
+  }
+  .chat-layout > aside h1 {
+    font-size: 32px;
+  }
+  .inbox-list {
+    padding-bottom: 8px;
+  }
+  #groups .conversation-row {
+    background: var(--bg);
+    min-height: 68px;
+    padding-top: 11px;
+    padding-bottom: 10px;
+  }
+  #groups .conversation-row::before,
+  #groups .conversation-photo {
+    top: 13px;
+  }
+  .chat-app[data-tools=open] .chat-actions {
+    background: var(--inbox-bg);
+  }
+  .chat-app[data-tools=open] .chat-actions > button {
+    background: var(--bg);
+  }
+  .chat-app[data-tools=open] .chat-actions > button[aria-pressed=true] {
+    background: var(--accent);
+    color: var(--button-text);
+  }
+}
+
+@media (max-width: 370px) {
+  .workspace-brand img {
+    display: none;
+  }
+}
