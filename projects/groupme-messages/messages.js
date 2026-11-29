@@ -222,7 +222,7 @@ loadTextSize();
 $('text-size').oninput=()=>{const size=normalizedTextSize($('text-size').value);applyTextSize(size);updateComposer();try{localStorage.setItem(TEXT_SIZE_KEY,String(size))}catch{status('Text size changed for this session; browser storage is unavailable.')}};
 window.addEventListener('storage',event=>{if(event.key===TEXT_SIZE_KEY||event.key===null){loadTextSize();updateComposer()}});
 
-$('conversation-back').onclick=()=>{saveDraft();$('chat-app').dataset.panel='list';window.DockGroupMeNotifications?.chatChanged();window.DockGroupMeTyping?.chatChanged();$('list-title').focus({preventScroll:true})};
+$('conversation-back').onclick=()=>{collapseConversationTools();saveDraft();$('chat-app').dataset.panel='list';window.DockGroupMeNotifications?.chatChanged();window.DockGroupMeTyping?.chatChanged();$('list-title').focus({preventScroll:true})};
 function fitChatViewport(){updateComposer();if(!window.visualViewport)return;const follow=current&&nearLatest()&&document.activeElement===$('text');$('chat-app').style.setProperty('--chat-viewport-height',Math.round(window.visualViewport.height)+'px');if(follow){const scroll=()=>{$('messages').scrollTop=$('messages').scrollHeight};if(window.requestAnimationFrame)window.requestAnimationFrame(scroll);else scroll()}}
 window.visualViewport?.addEventListener('resize',fitChatViewport);window.addEventListener('resize',fitChatViewport);fitChatViewport();
 

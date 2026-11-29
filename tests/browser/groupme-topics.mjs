@@ -10,6 +10,8 @@ try{const page=await browser.newPage({viewport:{width:390,height:844},isMobile:t
 // Open and close the phone action grid at the narrowest supported width.
 await page.setViewportSize({width:320,height:844});
 const actionGrid=page.locator('#conversation-actions');
+assert.equal(await page.locator('.inbox-list + .conversation-tabs').count(),1);
+const messageTop=await page.locator('#messages').evaluate(node=>node.getBoundingClientRect().top);
 assert.equal(await actionGrid.isVisible(),false);
 await page.locator('#chat-tools').click();
 assert.equal(await page.locator('#chat-tools').getAttribute('aria-expanded'),'true');
@@ -22,6 +24,16 @@ const actionLayout=await actionGrid.evaluate(grid=>{
  };
 });
 assert.deepEqual(actionLayout,{rows:2,fits:true});
+assert.equal(await page.locator('#messages').evaluate(node=>node.getBoundingClientRect().top),messageTop);
+await page.keyboard.press('Escape');
+assert.equal(await actionGrid.isVisible(),false);
+assert.equal(await page.locator('#chat-tools').evaluate(node=>document.activeElement===node),true);
+await page.locator('#chat-tools').click();
+await page.locator('#find-messages').click();
+assert.equal(await actionGrid.isVisible(),false);
+assert.equal(await page.locator('#message-search').isVisible(),true);
+await page.locator('#close-message-search').click();
+await page.locator('#chat-tools').click();
 await page.locator('#chat-tools').click();
 assert.equal(await actionGrid.isVisible(),false);
 await page.setViewportSize({width:390,height:844});
