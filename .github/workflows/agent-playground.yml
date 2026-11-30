@@ -27,5 +27,7 @@ jobs:
         run: npm run build
       - name: Build the Linux desktop
         run: docker build -t dock-agent-desktop services/agent-playground
-      - name: Exercise the desktop and chat
+      - name: Exercise the desktop and OpenAI chat protocol
         run: python3 services/agent-playground/smoke_test.py
+      - name: Exercise the desktop and Ollama chat protocol
+        run: AGENT_SMOKE_PROVIDER=ollama python3 services/agent-playground/smoke_test.py

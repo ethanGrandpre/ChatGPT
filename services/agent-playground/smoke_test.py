@@ -3,6 +3,7 @@ import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -39,9 +40,19 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            image = payload["messages"][-1]["content"][1]["image_url"]["url"]
-            prefix, _, encoded = image.partition(",")
-            assert prefix == "data:image/jpeg;base64"
+            if server.MODEL_PROVIDER == "ollama":
+                assert self.path == "/api/chat"
+                assert self.headers.get("Authorization") is None
+                assert payload["format"]["required"] == ["action", "message"]
+                assert not payload["stream"]
+                assert payload["keep_alive"] == "10m"
+                encoded = payload["messages"][-1]["images"][0]
+            else:
+                assert self.path == "/v1/chat/completions"
+                assert self.headers.get("Authorization") == "Bearer smoke-test-only"
+                image = payload["messages"][-1]["content"][1]["image_url"]["url"]
+                prefix, _, encoded = image.partition(",")
+                assert prefix == "data:image/jpeg;base64"
             assert base64.b64decode(encoded).startswith(b"\xff\xd8")
             action = next(self.server.actions, None)
             if action == "unauthorized":
@@ -59,7 +70,9 @@ class Model(BaseHTTPRequestHandler):
                 action = {"action": "terminal", "text": "touch stopped-task.txt", "message": "Unexpected action."}
             if action["action"] == "reply":
                 assert FILE_CONTENT in payload["messages"][-2]["content"]
-            response = json.dumps({"choices": [{"message": {"content": json.dumps(action)}}]}).encode()
+            message = {"content": json.dumps(action)}
+            result = {"message": message} if server.MODEL_PROVIDER == "ollama" else {"choices": [{"message": message}]}
+            response = json.dumps(result).encode()
             self.send_response(200)
             self.end_headers()
             self.wfile.write(response)
@@ -88,8 +101,10 @@ def main():
         runtime.session = server.Session(directory)
         server.PORT = runtime.server_port
         server.LOCAL_ORIGIN = f"http://127.0.0.1:{server.PORT}"
-        server.API_KEY = "smoke-test-only"
-        server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}/v1/chat/completions"
+        server.MODEL_PROVIDER = os.environ.get("AGENT_SMOKE_PROVIDER", "openai")
+        server.API_KEY = "" if server.MODEL_PROVIDER == "ollama" else "smoke-test-only"
+        path = "/api/chat" if server.MODEL_PROVIDER == "ollama" else "/v1/chat/completions"
+        server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}{path}"
         provider.failure = None
         provider.redirect_followed = False
         provider.waiting = threading.Event()

@@ -1,4 +1,4 @@
-"""Single-owner Dock desktop runtime. Python 3.10+, Docker, OpenAI API."""
+"""Single-owner Dock desktop runtime. Python 3.10+, Docker, Ollama or the OpenAI API."""
 import base64
 import hmac
 import json
@@ -23,9 +23,27 @@ PORT = int(os.environ.get("AGENT_PORT", "8790"))
 DOCK_ORIGIN = os.environ.get("DOCK_ORIGIN", "")
 SECRET = os.environ.get("AGENT_SERVER_SECRET", "")
 LOCAL_ORIGIN = f"http://127.0.0.1:{PORT}"
-MODEL = os.environ.get("AGENT_MODEL", "gpt-4.1-mini")
-MODEL_URL = os.environ.get("AGENT_MODEL_URL", "https://api.openai.com/v1/chat/completions")
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
+MODEL_PROVIDER = os.environ.get("AGENT_MODEL_PROVIDER") or (
+    "openai" if API_KEY or os.environ.get("AGENT_MODEL_URL") else "ollama"
+)
+MODEL = os.environ.get("AGENT_MODEL") or ("qwen2.5vl:3b" if MODEL_PROVIDER == "ollama" else "gpt-4.1-mini")
+MODEL_URL = os.environ.get("AGENT_MODEL_URL") or (
+    "http://127.0.0.1:11434/api/chat" if MODEL_PROVIDER == "ollama"
+    else "https://api.openai.com/v1/chat/completions"
+)
+ACTION_SCHEMA = {
+    "type": "object",
+    "required": ["action", "message"],
+    "additionalProperties": False,
+    "properties": {
+        "action": {"enum": ["reply", "click", "type", "key", "terminal", "wait"]},
+        "message": {"type": "string"},
+        "text": {"type": "string"},
+        "x": {"type": "integer", "minimum": 0, "maximum": 1023},
+        "y": {"type": "integer", "minimum": 0, "maximum": 639},
+    },
+}
 INSTRUCTIONS = """You operate a disposable Linux desktop for the user. Each response is one JSON object with action and a short user-facing message. Use the attached 1024x640 screenshot and previous tool result. Available actions:
 - reply: message is your answer; ends the turn.
 - click: x and y as integers.
@@ -52,18 +70,29 @@ class RejectModelRedirect(HTTPRedirectHandler):
 model_http = build_opener(RejectModelRedirect())
 
 
-def model_action(history, frame):
-    data = {"model": MODEL, "response_format": {"type": "json_object"}, "messages": [
-        {"role": "system", "content": INSTRUCTIONS},
-        *history,
-        {"role": "user", "content": [{"type": "text", "text": "Current desktop screenshot. Choose your next action."},
-            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(frame).decode()}}]}
-    ]}
-    request = Request(MODEL_URL, data=json.dumps(data).encode(),
-                      headers={"Authorization": "Bearer " + API_KEY, "Content-Type": "application/json"})
+def model_action(history, frame, task):
+    local = MODEL_PROVIDER == "ollama"
+    screenshot = base64.b64encode(frame).decode("ascii")
+    context = {"role": "system", "content": INSTRUCTIONS}
+    prompt = f"Current desktop screenshot. Choose your next action for this user task:\n{task}"
+    headers = {"Content-Type": "application/json"}
+    if local:
+        data = {"model": MODEL, "format": ACTION_SCHEMA, "stream": False, "keep_alive": "10m",
+                "options": {"temperature": 0, "num_predict": 512, "num_ctx": 8192},
+                "messages": [context, *history[-10:], {"role": "user", "content": prompt,
+                                                     "images": [screenshot]}]}
+    else:
+        headers["Authorization"] = "Bearer " + API_KEY
+        data = {"model": MODEL, "response_format": {"type": "json_object"}, "messages": [
+            context, *history, {"role": "user", "content": [{"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + screenshot}}]}
+        ]}
+    request = Request(MODEL_URL, data=json.dumps(data).encode(), headers=headers)
     try:
-        with model_http.open(request, timeout=35) as response:
-            action = json.loads(json.load(response)["choices"][0]["message"]["content"])
+        with model_http.open(request, timeout=180 if local else 35) as response:
+            payload = json.load(response)
+        message = payload["message"] if local else payload["choices"][0]["message"]
+        action = json.loads(message["content"])
         if not isinstance(action, dict) or not isinstance(action.get("action"), str):
             raise ValueError("Expected a desktop action")
         return action
@@ -71,6 +100,8 @@ def model_action(history, frame):
         error.close()
         if 300 <= error.code < 400:
             message = "The model endpoint redirected the request. Configure its final URL on the runtime host."
+        elif local and error.code == 404:
+            message = f"Ollama could not find the model. Pull {MODEL} on the runtime host."
         elif error.code in (401, 403):
             message = "The model provider rejected access. Check the API key and model permissions on the runtime host."
         elif error.code == 429:
@@ -81,7 +112,9 @@ def model_action(history, frame):
             message = "The model provider returned an error. Try the task again later."
         raise TaskError(message) from error
     except (URLError, TimeoutError) as error:
-        raise TaskError("The runtime could not reach the model. Check the endpoint and network connection.") from error
+        message = ("Ollama is unavailable or took too long. Check that it is running on the runtime host."
+                   if local else "The runtime could not reach the model. Check the endpoint and network connection.")
+        raise TaskError(message) from error
     except (ValueError, KeyError, IndexError, TypeError) as error:
         raise TaskError("The model returned an unreadable desktop action. Try again or check the configured model.") from error
 
@@ -163,14 +196,14 @@ class Session:
 
     def state(self):
         with self.lock:
-            return {"desktop": bool(self.name), "model": bool(API_KEY), "running": self.running,
+            return {"desktop": bool(self.name), "model": (MODEL_PROVIDER == "ollama" or bool(API_KEY)), "running": self.running,
                     "stopping": self.running and self.cancel.is_set(), "messages": self.messages[-100:]}
 
     def submit(self, prompt):
         with self.lock:
             if self.running:
                 raise RuntimeError("A task is already running.")
-            if not API_KEY:
+            if MODEL_PROVIDER == "openai" and not API_KEY:
                 raise RuntimeError("Configure OPENAI_API_KEY on the desktop runtime to chat.")
             self.start()
             self.messages.append({"role": "user", "text": prompt})
@@ -224,7 +257,7 @@ class Session:
                     break
                 if not frame:
                     raise TaskError("The Linux desktop could not provide a screenshot. Restart the desktop and try again.")
-                action = model_action(conversation[-24:], frame)
+                action = model_action(conversation[-24:], frame, prompt)
                 if self.cancel.is_set():
                     break
                 message = str(action.get("message") or "")[:2000]
@@ -341,6 +374,8 @@ def handle_sigterm(signum, frame):
 
 
 def main():
+    if MODEL_PROVIDER not in ("ollama", "openai"):
+        raise SystemExit("Set AGENT_MODEL_PROVIDER to ollama or openai.")
     signal.signal(signal.SIGTERM, handle_sigterm)
     with tempfile.TemporaryDirectory(prefix="dock-agent-") as directory:
         os.chmod(directory, 0o755)
