@@ -11,7 +11,7 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 from egress import Proxy
@@ -43,6 +43,14 @@ class TaskError(Exception):
     """A task failure with a message safe to show in Dock."""
 
 
+class RejectModelRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+model_http = build_opener(RejectModelRedirect())
+
+
 def model_action(history, frame):
     data = {"model": MODEL, "response_format": {"type": "json_object"}, "messages": [
         {"role": "system", "content": INSTRUCTIONS},
@@ -53,14 +61,16 @@ def model_action(history, frame):
     request = Request(MODEL_URL, data=json.dumps(data).encode(),
                       headers={"Authorization": "Bearer " + API_KEY, "Content-Type": "application/json"})
     try:
-        with urlopen(request, timeout=35) as response:
+        with model_http.open(request, timeout=35) as response:
             action = json.loads(json.load(response)["choices"][0]["message"]["content"])
         if not isinstance(action, dict) or not isinstance(action.get("action"), str):
             raise ValueError("Expected a desktop action")
         return action
     except HTTPError as error:
         error.close()
-        if error.code in (401, 403):
+        if 300 <= error.code < 400:
+            message = "The model endpoint redirected the request. Configure its final URL on the runtime host."
+        elif error.code in (401, 403):
             message = "The model provider rejected access. Check the API key and model permissions on the runtime host."
         elif error.code == 429:
             message = "The model provider reported a limit. Check the provider quota or try again later."

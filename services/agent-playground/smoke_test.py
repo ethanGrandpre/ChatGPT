@@ -32,6 +32,10 @@ def listening(http_server):
 
 
 class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.redirect_followed = True
+        self.send_error(400)
+
     def do_POST(self):
         try:
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -40,8 +44,13 @@ class Model(BaseHTTPRequestHandler):
             assert prefix == "data:image/jpeg;base64"
             assert base64.b64decode(encoded).startswith(b"\xff\xd8")
             action = next(self.server.actions, None)
-            if action is None:
+            if action == "unauthorized":
                 self.send_error(401, "private-test-provider-detail")
+                return
+            if action == "redirect":
+                self.send_response(302)
+                self.send_header("Location", "/another-endpoint")
+                self.end_headers()
                 return
             if action["action"] == "reply":
                 assert FILE_CONTENT in payload["messages"][-2]["content"]
@@ -77,6 +86,7 @@ def main():
         server.API_KEY = "smoke-test-only"
         server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}/v1/chat/completions"
         provider.failure = None
+        provider.redirect_followed = False
         provider.actions = iter([
             {"action": "key", "text": "Ctrl+l", "message": "Focus the browser address bar."},
             {"action": "type", "text": PAGE, "message": "Enter the test page address."},
@@ -84,6 +94,8 @@ def main():
             {"action": "terminal", "text": f"echo '{FILE_CONTENT}' > hello.txt; cat hello.txt",
              "message": "Write and read the file."},
             {"action": "reply", "message": "Created and verified hello.txt."},
+            "unauthorized",
+            "redirect",
         ])
 
         def request(path, data=None):
@@ -124,6 +136,11 @@ def main():
                 messages = api("status")["messages"]
                 assert "model provider rejected access" in messages[-1]["text"]
                 assert "private-test-provider-detail" not in json.dumps(messages)
+
+                assert api("prompt", {"prompt": "Check the model endpoint."})["running"]
+                wait_for(lambda: not api("status")["running"], "the model redirect")
+                assert "model endpoint redirected" in api("status")["messages"][-1]["text"]
+                assert not provider.redirect_followed
 
                 assert server.command(["docker", "rm", "-f", session.name]).returncode == 0
                 try:
