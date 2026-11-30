@@ -84,3 +84,5 @@ footer button { flex: none; }
   color: inherit;
   font: inherit;
 }
+
+#runtime-setup { display: inline-block; margin-left: 8px; color: #d7e5ff; font-size: 13px; }

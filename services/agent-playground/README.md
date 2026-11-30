@@ -21,7 +21,7 @@ Set `AGENT_OLLAMA_MODEL` and `AGENT_OPENAI_MODEL` to use different vision models
 
 Switching preserves the desktop and visible chat. Each provider receives its own chat history. The selected provider receives the current task and desktop screenshots, which can still show work done by the other provider.
 
-Open http://127.0.0.1:8790/projects/agent-playground/ and choose **Run playground**. Start the desktop independently or send a chat task to start it automatically. The live view is read-only. The agent can click, type, press keys and run commands inside the container. **Stop task** takes effect between actions. **Reset desktop** deletes the session's files and chat. The runtime supports one desktop shared by the Dock owner’s tabs.
+Open http://127.0.0.1:8790/projects/agent-playground/ and choose **Run playground**. The playground starts the desktop automatically when it first reaches the runtime. After a deliberate reset or a failed startup, use **Start desktop** to try again. You can also send a task to start the desktop. The live view is read-only. The agent can click, type, press keys and run commands inside the container. **Stop task** takes effect between actions. **Reset desktop** deletes the session's files and chat. The runtime supports one desktop shared by the Dock owner’s tabs.
 
 ## Connect to private Dock
 

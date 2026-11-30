@@ -29,7 +29,8 @@
           <div class="monitor" aria-hidden="true">⌘</div>
           <h3 id="screen-title">Start your desktop</h3>
           <p id="screen-copy">Watch the agent use its browser and terminal in real time.</p>
-          <button class="primary" id="start" type="button">Start desktop</button>
+          <button class="primary" id="start" type="button" disabled>Start desktop</button>
+          <a id="runtime-setup" href="https://github.com/ethanGrandpre/ChatGPT/tree/main/services/agent-playground" target="_blank" rel="noopener noreferrer">Runtime setup ↗</a>
         </div>
         <img id="frame" alt="Live screenshot of the agent’s Linux desktop" hidden>
       </div>
@@ -45,7 +46,7 @@
       </div>
       <form id="composer">
         <label for="provider">AI model</label>
-        <select id="provider" disabled>
+        <select id="provider">
           <option value="ollama">Local · Ollama</option>
           <option value="openai">Cloud · OpenAI API (billed)</option>
         </select>

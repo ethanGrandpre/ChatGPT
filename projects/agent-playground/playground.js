@@ -13,6 +13,8 @@ let imageUrl;
 let displayed;
 let generation = 0;
 let chosenProvider;
+let autoStartAttempted = false;
+let starting = false;
 
 function canSend() {
   return Boolean(runtime?.providers ? runtime.providers[provider.value] : runtime?.model);
@@ -39,21 +41,19 @@ function render() {
   const desktop = Boolean(runtime?.desktop);
   const running = Boolean(runtime?.running);
   const stopping = Boolean(runtime?.stopping);
-  status.textContent = runtime ? stopping ? 'Stopping task' : running ? 'Working' : desktop ? 'Desktop running' : 'Runtime ready' : 'Runtime offline';
+  status.textContent = runtime ? stopping ? 'Stopping task' : running ? 'Working' : starting ? 'Starting desktop' : desktop ? 'Desktop running' : 'Runtime ready' : 'Runtime offline';
   status.dataset.online = String(Boolean(runtime));
   $('start').disabled = !runtime || pending;
   $('start').hidden = desktop;
   $('stop').disabled = !running || stopping || pending;
   $('reset').disabled = !desktop || running || pending;
-  provider.disabled = !runtime?.providers || running || pending;
-  if (runtime?.providers) {
-    const openai = provider.options[1];
-    openai.disabled = !runtime.providers.openai;
-    openai.textContent = openai.disabled ? 'Cloud · OpenAI API (key required)' : 'Cloud · OpenAI API (billed)';
-    provider.value = chosenProvider ?? runtime.defaultProvider;
-    if (!runtime.providers[provider.value]) provider.value = 'ollama';
-  }
-  $('send').disabled = !canSend() || running || pending || !prompt.value.trim();
+  const openai = provider.options[1];
+  openai.textContent = runtime?.providers?.openai === false
+    ? 'Cloud · OpenAI API (key required)' : 'Cloud · OpenAI API (billed)';
+  const defaultProvider = runtime?.defaultProvider;
+  provider.value = chosenProvider ?? (runtime?.providers?.[defaultProvider] ? defaultProvider : 'ollama');
+  $('send').disabled = running || pending || !prompt.value.trim();
+  $('runtime-setup').hidden = Boolean(runtime);
   if (!desktop) {
     frame.hidden = true;
     describeFeed('Linux · 1024 × 640');
@@ -61,9 +61,9 @@ function render() {
     imageUrl = undefined;
   }
   $('placeholder').hidden = !frame.hidden;
-  $('screen-title').textContent = !runtime ? 'Runtime offline' : desktop ? 'Starting Linux…' : 'Start your desktop';
+  $('screen-title').textContent = !runtime ? 'Runtime offline' : (desktop || starting) ? 'Starting Linux…' : 'Start your desktop';
   $('screen-copy').textContent = !runtime ? 'Connect the desktop runtime to use this workspace.' :
-    desktop ? 'Waiting for the first frame.' : 'Watch the agent use its browser and terminal in real time.';
+    (desktop || starting) ? 'Waiting for the first frame.' : 'Watch the agent use its browser and terminal in real time.';
 
   const entries = runtime?.messages || [];
   const snapshot = JSON.stringify(entries);
@@ -113,6 +113,10 @@ async function poll() {
       if (!runtime) feedback.textContent = next.model ? '' : 'Configure a model on the runtime to chat.';
       runtime = next;
       render();
+      if (!autoStartAttempted) {
+        autoStartAttempted = true;
+        if (!next.desktop && !next.running) await startDesktop();
+      }
     }
   } catch (error) {
     if (!pending && version === generation) {
@@ -148,7 +152,17 @@ async function stream() {
   }
 }
 
-$('start').onclick = () => update('start');
+async function startDesktop() {
+  starting = true;
+  try {
+    await update('start');
+  } finally {
+    starting = false;
+    render();
+  }
+}
+
+$('start').onclick = startDesktop;
 $('stop').onclick = () => update('stop');
 $('reset').onclick = () => {
   if (confirm('Reset the desktop and clear this session’s chat and files?')) update('reset');
@@ -166,7 +180,17 @@ provider.addEventListener('change', () => {
 $('composer').addEventListener('submit', async event => {
   event.preventDefault();
   const value = prompt.value;
-  if (!canSend() || runtime.running || pending || !value.trim()) return;
+  if (runtime?.running || pending || !value.trim()) return;
+  if (!runtime) {
+    feedback.textContent = 'Desktop runtime is offline. Connect it to send this task.';
+    return;
+  }
+  if (!canSend()) {
+    feedback.textContent = provider.value === 'openai'
+      ? 'Set OPENAI_API_KEY on the runtime host, or choose Local · Ollama.'
+      : 'This runtime has no model configured. Check the runtime setup.';
+    return;
+  }
   const data = { prompt: value };
   if (runtime.providers) data.provider = provider.value;
   if (await update('prompt', data) && prompt.value === value) {
