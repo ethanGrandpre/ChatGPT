@@ -1,3 +1,4 @@
+import { agentPlayground } from './agent-playground.js';
 import {memberPath,memberSyncKey,installMemberStorage} from './member-account.js';
 import {videoCall,videoGuestPath} from './video-call.js';
 import { groupme } from './groupme.js';
@@ -139,6 +140,11 @@ export function createHandler({ identityVerifier = verifyIdentity, networkFetch 
     if (url.pathname.startsWith('/api/groupme/')) {
       if (botRequired && !(await verifiedSession(request, env, identity))) return reply('Verification required.',403);
       return groupme(request, env, networkFetch);
+    }
+    if (url.pathname.startsWith('/_agent/')) {
+      if (member) return reply('Owner only.', 403);
+      if (botRequired && !(await verifiedSession(request, env, identity))) return reply('Verification required.', 403);
+      return agentPlayground(request, env, networkFetch);
     }
     if (!['GET', 'HEAD'].includes(request.method)) return reply('Method not allowed.', 405, { Allow: 'GET, HEAD' });
     if (botRequired && !(await verifiedSession(request, env, identity))) {

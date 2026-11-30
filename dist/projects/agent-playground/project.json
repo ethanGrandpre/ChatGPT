@@ -1,0 +1,8 @@
+{
+  "name": "AI Agent Playground",
+  "description": "Give an agent a task and watch it work in its own Linux desktop.",
+  "collection": "Tools",
+  "status": "In progress",
+  "color": "blue",
+  "icon": "⌘"
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script src="../../member-session.js"></script>
+  <script src="../../project-sync.js"></script>
+  <script src="../../appearance.js"></script>
+  <link rel="stylesheet" href="../../appearance.css">
+  <link rel="stylesheet" href="playground.css">
+  <title>AI Agent Playground — Dock</title>
+</head>
+<body>
+  <header class="top">
+    <div class="identity">
+      <a href="./" aria-label="Project details" class="back">←</a>
+      <div><span class="overline">DOCK / WORKSPACE</span><h1>AI Agent Playground</h1></div>
+    </div>
+    <span class="badge" id="status" role="status">Connecting</span>
+  </header>
+  <main class="workspace">
+    <section class="panel desktop" aria-labelledby="desktop-title">
+      <header class="panel-header">
+        <div><h2 id="desktop-title">Live desktop</h2><p>Linux · 1024 × 640</p></div>
+        <button id="reset" type="button" disabled>Reset desktop</button>
+      </header>
+      <div class="screen">
+        <div id="placeholder" class="placeholder">
+          <div class="monitor" aria-hidden="true">⌘</div>
+          <h3 id="screen-title">Start your desktop</h3>
+          <p id="screen-copy">Watch the agent use its browser and terminal in real time.</p>
+          <button class="primary" id="start" type="button">Start desktop</button>
+        </div>
+        <img id="frame" alt="Live screenshot of the agent’s Linux desktop" hidden>
+      </div>
+    </section>
+    <section class="panel chat" aria-labelledby="chat-title">
+      <header class="panel-header">
+        <div><h2 id="chat-title">Agent chat</h2><p>Tasks, replies, and desktop activity</p></div>
+        <button id="stop" type="button" disabled>Stop task</button>
+      </header>
+      <div id="messages" class="messages" role="log" aria-label="Conversation">
+        <article class="message assistant"><strong>Agent</strong><p>What would you like me to do?</p></article>
+        <button id="example" class="example" type="button">Try a browser and terminal task ↗</button>
+      </div>
+      <form id="composer">
+        <label for="prompt">Your task</label>
+        <textarea id="prompt" rows="3" maxlength="3500" placeholder="Give the agent a task…"></textarea>
+        <footer><span id="feedback" role="status"></span><button class="primary" id="send" disabled>Send task ↑</button></footer>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="playground.js"></script>
+</body>
+</html>
