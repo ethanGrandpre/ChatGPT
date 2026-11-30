@@ -44,6 +44,11 @@
         <button id="example" class="example" type="button">Try a browser and terminal task ↗</button>
       </div>
       <form id="composer">
+        <label for="provider">AI model</label>
+        <select id="provider" disabled>
+          <option value="ollama">Local · Ollama</option>
+          <option value="openai">Cloud · OpenAI API (billed)</option>
+        </select>
         <label for="prompt">Your task</label>
         <textarea id="prompt" rows="3" maxlength="3500" placeholder="Give the agent a task…"></textarea>
         <footer><span id="feedback" role="status"></span><button class="primary" id="send" disabled>Send task ↑</button></footer>

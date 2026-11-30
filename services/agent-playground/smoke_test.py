@@ -40,8 +40,8 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if server.MODEL_PROVIDER == "ollama":
-                assert self.path == "/api/chat"
+            local = self.path == "/api/chat"
+            if local:
                 assert self.headers.get("Authorization") is None
                 assert payload["format"]["required"] == ["action", "message"]
                 assert not payload["stream"]
@@ -63,15 +63,19 @@ class Model(BaseHTTPRequestHandler):
                 self.send_header("Location", "/another-endpoint")
                 self.end_headers()
                 return
-            if action == "delayed":
+            if action == "switched":
+                assert local == (server.DEFAULT_PROVIDER != "ollama")
+                assert FILE_CONTENT not in json.dumps(payload["messages"][:-1])
+                action = {"action": "reply", "message": "Switched providers."}
+            elif action == "delayed":
                 self.server.waiting.set()
                 if not self.server.release.wait(15):
                     raise TimeoutError("Smoke test did not release the model response")
                 action = {"action": "terminal", "text": "touch stopped-task.txt", "message": "Unexpected action."}
-            if action["action"] == "reply":
+            if action["message"] == "Created and verified hello.txt.":
                 assert FILE_CONTENT in payload["messages"][-2]["content"]
             message = {"content": json.dumps(action)}
-            result = {"message": message} if server.MODEL_PROVIDER == "ollama" else {"choices": [{"message": message}]}
+            result = {"message": message} if local else {"choices": [{"message": message}]}
             response = json.dumps(result).encode()
             self.send_response(200)
             self.end_headers()
@@ -101,10 +105,14 @@ def main():
         runtime.session = server.Session(directory)
         server.PORT = runtime.server_port
         server.LOCAL_ORIGIN = f"http://127.0.0.1:{server.PORT}"
-        server.MODEL_PROVIDER = os.environ.get("AGENT_SMOKE_PROVIDER", "openai")
-        server.API_KEY = "" if server.MODEL_PROVIDER == "ollama" else "smoke-test-only"
-        path = "/api/chat" if server.MODEL_PROVIDER == "ollama" else "/v1/chat/completions"
-        server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}{path}"
+        server.DEFAULT_PROVIDER = os.environ.get("AGENT_SMOKE_PROVIDER", "openai")
+        alternate = "openai" if server.DEFAULT_PROVIDER == "ollama" else "ollama"
+        server.API_KEY = "smoke-test-only"
+        host = f"http://127.0.0.1:{provider.server_port}"
+        server.MODELS = {
+            "ollama": ("local-test", host + "/api/chat"),
+            "openai": ("cloud-test", host + "/v1/chat/completions"),
+        }
         provider.failure = None
         provider.redirect_followed = False
         provider.waiting = threading.Event()
@@ -119,6 +127,7 @@ def main():
             "unauthorized",
             "redirect",
             "delayed",
+            "switched",
         ])
 
         def request(path, data=None):
@@ -172,6 +181,24 @@ def main():
                 wait_for(lambda: not api("status")["running"], "task cancellation")
                 assert api("status")["messages"][-1]["text"] == "Task stopped."
                 assert session.execute("test", "!", "-e", "/home/desktop/workspace/stopped-task.txt").returncode == 0
+
+                desktop_name = session.name
+                assert api("status")["providers"] == {"ollama": True, "openai": True}
+                assert api("prompt", {"prompt": "Try the other provider.", "provider": alternate})["running"]
+                wait_for(lambda: not api("status")["running"], "the provider switch")
+                if provider.failure:
+                    raise provider.failure
+                assert api("status")["messages"][-1]["text"] == "Switched providers."
+                assert session.name == desktop_name
+
+                server.API_KEY = ""
+                assert not api("status")["providers"]["openai"]
+                for chosen, expected in (("openai", 409), ("invalid", 400)):
+                    try:
+                        api("prompt", {"prompt": "Test unavailable provider.", "provider": chosen})
+                        raise AssertionError("The runtime accepted an unavailable provider.")
+                    except HTTPError as error:
+                        assert error.code == expected
 
                 assert server.command(["docker", "rm", "-f", session.name]).returncode == 0
                 try:

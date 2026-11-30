@@ -15,13 +15,17 @@ AGENT_MODEL_PROVIDER=ollama python3 services/agent-playground/server.py
 
 The default without an OpenAI key or endpoint is Ollama at `http://127.0.0.1:11434/api/chat`. It runs without API fees. CPU execution is supported and a GPU can reduce latency. The runtime keeps the model loaded for ten minutes between calls, limits each answer, and sends one screenshot and recent actions per step. Local vision can be less reliable on precise clicks or dense screens. Set `AGENT_MODEL=qwen2.5vl:7b` after pulling it if your host has the memory and you want a larger model.
 
-To use OpenAI instead, set `AGENT_MODEL_PROVIDER=openai` and `OPENAI_API_KEY` before starting the runtime. The default OpenAI model is `gpt-4.1-mini`, with usage billed by the provider. The runtime also honors existing OpenAI keys or custom endpoint settings when no provider is explicitly selected. `AGENT_MODEL` selects a compatible vision model. `AGENT_MODEL_URL` overrides the selected provider’s final chat endpoint. Keep the key on the runtime host.
+To enable both choices, keep Ollama running and set `OPENAI_API_KEY` on the runtime host before starting Dock. Choose **Local · Ollama** or **Cloud · OpenAI API (billed)** in chat before sending each task. The default OpenAI model is `gpt-4.1-mini`. Use `AGENT_MODEL_PROVIDER=ollama` to open chat with the local option selected even when a cloud key is configured. The runtime preserves the existing default selection for installations with an OpenAI key or custom endpoint.
+
+Set `AGENT_OLLAMA_MODEL` and `AGENT_OPENAI_MODEL` to use different vision models. `AGENT_OLLAMA_URL` and `AGENT_OPENAI_URL` override each provider’s final chat endpoint. The original `AGENT_MODEL` and `AGENT_MODEL_URL` settings still apply to the default provider when its provider-specific setting is absent. Keep the API key on the runtime host.
+
+Switching preserves the desktop and visible chat. Each provider receives its own chat history. The selected provider receives the current task and desktop screenshots, which can still show work done by the other provider.
 
 Open http://127.0.0.1:8790/projects/agent-playground/ and choose **Run playground**. Start the desktop independently or send a chat task to start it automatically. The live view is read-only. The agent can click, type, press keys and run commands inside the container. **Stop task** takes effect between actions. **Reset desktop** deletes the session's files and chat. The runtime supports one desktop shared by the Dock owner’s tabs.
 
 ## Connect to private Dock
 
-1. Run the same desktop image on a persistent Docker host. Set `DOCK_ORIGIN` to the exact HTTPS origin of private Dock and set `AGENT_SERVER_SECRET` to a random string of at least 32 characters. Run Ollama on this host, or set `OPENAI_API_KEY` here if using OpenAI.
+1. Run the same desktop image on a persistent Docker host. Set `DOCK_ORIGIN` to the exact HTTPS origin of private Dock and set `AGENT_SERVER_SECRET` to a random string of at least 32 characters. Run Ollama on this host and set `OPENAI_API_KEY` here to enable the OpenAI choice.
 2. Connect the loopback runtime to a Cloudflare Tunnel targeting `http://127.0.0.1:8790`. Use a named tunnel and hostname for a stable installation. Gateway mode closes local unauthenticated access.
 3. On the private Dock Worker, set `AGENT_SERVER_URL` to the tunnel's HTTPS origin and `AGENT_SERVER_SECRET` to the matching secret. Deploy the Dock build. Open **AI Agent Playground → Run playground**.
 

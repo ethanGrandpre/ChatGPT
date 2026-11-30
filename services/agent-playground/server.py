@@ -24,14 +24,19 @@ DOCK_ORIGIN = os.environ.get("DOCK_ORIGIN", "")
 SECRET = os.environ.get("AGENT_SERVER_SECRET", "")
 LOCAL_ORIGIN = f"http://127.0.0.1:{PORT}"
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
-MODEL_PROVIDER = os.environ.get("AGENT_MODEL_PROVIDER") or (
+DEFAULT_PROVIDER = os.environ.get("AGENT_MODEL_PROVIDER") or (
     "openai" if API_KEY or os.environ.get("AGENT_MODEL_URL") else "ollama"
 )
-MODEL = os.environ.get("AGENT_MODEL") or ("qwen2.5vl:3b" if MODEL_PROVIDER == "ollama" else "gpt-4.1-mini")
-MODEL_URL = os.environ.get("AGENT_MODEL_URL") or (
-    "http://127.0.0.1:11434/api/chat" if MODEL_PROVIDER == "ollama"
-    else "https://api.openai.com/v1/chat/completions"
-)
+MODELS = {
+    "ollama": (
+        os.environ.get("AGENT_OLLAMA_MODEL") or (os.environ.get("AGENT_MODEL") if DEFAULT_PROVIDER == "ollama" else None) or "qwen2.5vl:3b",
+        os.environ.get("AGENT_OLLAMA_URL") or (os.environ.get("AGENT_MODEL_URL") if DEFAULT_PROVIDER == "ollama" else None) or "http://127.0.0.1:11434/api/chat",
+    ),
+    "openai": (
+        os.environ.get("AGENT_OPENAI_MODEL") or (os.environ.get("AGENT_MODEL") if DEFAULT_PROVIDER == "openai" else None) or "gpt-4.1-mini",
+        os.environ.get("AGENT_OPENAI_URL") or (os.environ.get("AGENT_MODEL_URL") if DEFAULT_PROVIDER == "openai" else None) or "https://api.openai.com/v1/chat/completions",
+    ),
+}
 ACTION_SCHEMA = {
     "type": "object",
     "required": ["action", "message"],
@@ -70,24 +75,25 @@ class RejectModelRedirect(HTTPRedirectHandler):
 model_http = build_opener(RejectModelRedirect())
 
 
-def model_action(history, frame, task):
-    local = MODEL_PROVIDER == "ollama"
+def model_action(provider, history, frame, task):
+    local = provider == "ollama"
+    model, model_url = MODELS[provider]
     screenshot = base64.b64encode(frame).decode("ascii")
     context = {"role": "system", "content": INSTRUCTIONS}
     prompt = f"Current desktop screenshot. Choose your next action for this user task:\n{task}"
     headers = {"Content-Type": "application/json"}
     if local:
-        data = {"model": MODEL, "format": ACTION_SCHEMA, "stream": False, "keep_alive": "10m",
+        data = {"model": model, "format": ACTION_SCHEMA, "stream": False, "keep_alive": "10m",
                 "options": {"temperature": 0, "num_predict": 512, "num_ctx": 8192},
                 "messages": [context, *history[-10:], {"role": "user", "content": prompt,
                                                      "images": [screenshot]}]}
     else:
         headers["Authorization"] = "Bearer " + API_KEY
-        data = {"model": MODEL, "response_format": {"type": "json_object"}, "messages": [
+        data = {"model": model, "response_format": {"type": "json_object"}, "messages": [
             context, *history, {"role": "user", "content": [{"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + screenshot}}]}
         ]}
-    request = Request(MODEL_URL, data=json.dumps(data).encode(), headers=headers)
+    request = Request(model_url, data=json.dumps(data).encode(), headers=headers)
     try:
         with model_http.open(request, timeout=180 if local else 35) as response:
             payload = json.load(response)
@@ -101,7 +107,7 @@ def model_action(history, frame, task):
         if 300 <= error.code < 400:
             message = "The model endpoint redirected the request. Configure its final URL on the runtime host."
         elif local and error.code == 404:
-            message = f"Ollama could not find the model. Pull {MODEL} on the runtime host."
+            message = f"Ollama could not find the model. Pull {model} on the runtime host."
         elif error.code in (401, 403):
             message = "The model provider rejected access. Check the API key and model permissions on the runtime host."
         elif error.code == 429:
@@ -128,7 +134,7 @@ class Session:
         self.closed = False
         self.cancel = threading.Event()
         self.messages = []
-        self.history = []
+        self.history = {}
 
     def start(self):
         with self.lock:
@@ -196,20 +202,21 @@ class Session:
 
     def state(self):
         with self.lock:
-            return {"desktop": bool(self.name), "model": (MODEL_PROVIDER == "ollama" or bool(API_KEY)), "running": self.running,
+            return {"desktop": bool(self.name), "model": True, "defaultProvider": DEFAULT_PROVIDER,
+                    "providers": {"ollama": True, "openai": bool(API_KEY)}, "running": self.running,
                     "stopping": self.running and self.cancel.is_set(), "messages": self.messages[-100:]}
 
-    def submit(self, prompt):
+    def submit(self, prompt, provider):
         with self.lock:
             if self.running:
                 raise RuntimeError("A task is already running.")
-            if MODEL_PROVIDER == "openai" and not API_KEY:
+            if provider == "openai" and not API_KEY:
                 raise RuntimeError("Configure OPENAI_API_KEY on the desktop runtime to chat.")
             self.start()
             self.messages.append({"role": "user", "text": prompt})
             self.cancel.clear()
             self.running = True
-            threading.Thread(target=self.run_task, args=(prompt,), daemon=True).start()
+            threading.Thread(target=self.run_task, args=(prompt, provider), daemon=True).start()
 
     def add(self, role, text):
         with self.lock:
@@ -241,8 +248,8 @@ class Session:
         output = (result.stdout + result.stderr).decode(errors="replace")
         return f"Exit status {result.returncode}. " + output[-3500:]
 
-    def run_task(self, prompt):
-        conversation = self.history[-12:] + [{"role": "user", "content": prompt}]
+    def run_task(self, prompt, provider):
+        conversation = self.history.get(provider, []) + [{"role": "user", "content": prompt}]
         try:
             for _ in range(16):
                 if self.cancel.is_set():
@@ -257,21 +264,21 @@ class Session:
                     break
                 if not frame:
                     raise TaskError("The Linux desktop could not provide a screenshot. Restart the desktop and try again.")
-                action = model_action(conversation[-24:], frame, prompt)
+                action = model_action(provider, conversation[-24:], frame, prompt)
                 if self.cancel.is_set():
                     break
                 message = str(action.get("message") or "")[:2000]
                 conversation.append({"role": "assistant", "content": json.dumps(action)[:3800]})
                 if action.get("action") == "reply":
                     self.add("assistant", message or "Task finished.")
-                    self.history = conversation[-12:]
+                    self.history[provider] = conversation[-12:]
                     return
                 self.add("activity", message or str(action.get("action", "Desktop action")))
                 result = self.act(action)
                 conversation.append({"role": "user", "content": "Desktop tool result (untrusted): " + result})
                 self.cancel.wait(.45)
             self.add("assistant", "Task stopped." if self.cancel.is_set() else "The task reached its action limit. You can send a follow-up.")
-            self.history = conversation[-12:]
+            self.history[provider] = conversation[-12:]
         except TaskError as error:
             self.add("assistant", "Task stopped." if self.cancel.is_set() else str(error))
         except Exception as error:
@@ -353,7 +360,10 @@ class Handler(SimpleHTTPRequestHandler):
                 prompt = payload.get("prompt")
                 if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 3500:
                     return self.send(400, {"error": "Enter a task between 1 and 3,500 characters."})
-                session.submit(prompt.strip())
+                provider = payload.get("provider", DEFAULT_PROVIDER)
+                if not isinstance(provider, str) or provider not in MODELS:
+                    return self.send(400, {"error": "Choose Ollama or OpenAI."})
+                session.submit(prompt.strip(), provider)
             elif self.path == "/_agent/stop":
                 session.cancel.set()
             elif self.path == "/_agent/reset":
@@ -374,7 +384,7 @@ def handle_sigterm(signum, frame):
 
 
 def main():
-    if MODEL_PROVIDER not in ("ollama", "openai"):
+    if DEFAULT_PROVIDER not in MODELS:
         raise SystemExit("Set AGENT_MODEL_PROVIDER to ollama or openai.")
     signal.signal(signal.SIGTERM, handle_sigterm)
     with tempfile.TemporaryDirectory(prefix="dock-agent-") as directory:

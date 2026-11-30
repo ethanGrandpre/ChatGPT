@@ -72,3 +72,15 @@ footer button { flex: none; }
   --line: #303a4d;
   --muted: #a8b4ca;
 }
+
+#provider {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #d7dce5);
+  border-radius: 8px;
+  background: var(--bg, #edf1f8);
+  color: inherit;
+  font: inherit;
+}

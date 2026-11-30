@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 const status = $('status');
 const prompt = $('prompt');
+const provider = $('provider');
 const messages = $('messages');
 const frame = $('frame');
 const feedback = $('feedback');
@@ -11,6 +12,11 @@ let pending = false;
 let imageUrl;
 let displayed;
 let generation = 0;
+let chosenProvider;
+
+function canSend() {
+  return Boolean(runtime?.providers ? runtime.providers[provider.value] : runtime?.model);
+}
 
 async function request(path, data) {
   const options = { cache: 'no-store', signal: AbortSignal.timeout(24000) };
@@ -39,7 +45,15 @@ function render() {
   $('start').hidden = desktop;
   $('stop').disabled = !running || stopping || pending;
   $('reset').disabled = !desktop || running || pending;
-  $('send').disabled = !runtime?.model || running || pending || !prompt.value.trim();
+  provider.disabled = !runtime?.providers || running || pending;
+  if (runtime?.providers) {
+    const openai = provider.options[1];
+    openai.disabled = !runtime.providers.openai;
+    openai.textContent = openai.disabled ? 'Cloud · OpenAI API (key required)' : 'Cloud · OpenAI API (billed)';
+    provider.value = chosenProvider ?? runtime.defaultProvider;
+    if (!runtime.providers[provider.value]) provider.value = 'ollama';
+  }
+  $('send').disabled = !canSend() || running || pending || !prompt.value.trim();
   if (!desktop) {
     frame.hidden = true;
     describeFeed('Linux · 1024 × 640');
@@ -145,10 +159,17 @@ $('example').onclick = () => {
   render();
 };
 prompt.addEventListener('input', render);
+provider.addEventListener('change', () => {
+  chosenProvider = provider.value;
+  render();
+});
 $('composer').addEventListener('submit', async event => {
   event.preventDefault();
   const value = prompt.value;
-  if (value.trim() && await update('prompt', { prompt: value }) && prompt.value === value) {
+  if (!canSend() || runtime.running || pending || !value.trim()) return;
+  const data = { prompt: value };
+  if (runtime.providers) data.provider = provider.value;
+  if (await update('prompt', data) && prompt.value === value) {
     prompt.value = '';
     render();
   }
