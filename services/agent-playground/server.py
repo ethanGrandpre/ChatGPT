@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import tempfile
 import threading
@@ -91,12 +92,15 @@ class Session:
         self.lock = threading.RLock()
         self.name = None
         self.running = False
+        self.closed = False
         self.cancel = threading.Event()
         self.messages = []
         self.history = []
 
     def start(self):
         with self.lock:
+            if self.closed:
+                raise RuntimeError("The desktop runtime is shutting down.")
             if self.name:
                 return
             name = "dock-playground-" + uuid4().hex
@@ -126,6 +130,16 @@ class Session:
                 self.name = None
             self.history.clear()
             self.messages.clear()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.cancel.set()
+            if self.name:
+                result = command(["docker", "rm", "-f", self.name])
+                if result.returncode and b"No such container" not in result.stderr:
+                    print("Docker could not remove the desktop during shutdown.", flush=True)
+                self.name = None
 
     def execute(self, *args):
         return command(["docker", "exec", self.name, *args])
@@ -322,7 +336,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send(503, {"error": "The Docker runtime is unavailable."})
 
 
+def handle_sigterm(signum, frame):
+    raise SystemExit(0)
+
+
 def main():
+    signal.signal(signal.SIGTERM, handle_sigterm)
     with tempfile.TemporaryDirectory(prefix="dock-agent-") as directory:
         os.chmod(directory, 0o755)
         with Proxy(str(Path(directory) / "browser.sock")) as proxy:
@@ -338,10 +357,10 @@ def main():
                 except KeyboardInterrupt:
                     pass
                 finally:
-                    server.session.cancel.set()
-                    if server.session.name:
-                        command(["docker", "rm", "-f", server.session.name])
-                    proxy.shutdown()
+                    try:
+                        server.session.close()
+                    finally:
+                        proxy.shutdown()
 
 
 if __name__ == "__main__":

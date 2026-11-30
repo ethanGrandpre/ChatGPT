@@ -169,9 +169,7 @@ def main():
                 assert not api("reset", {})["desktop"]
                 print("Verified chat, Firefox, terminal output, live screenshots, and desktop recovery.")
             finally:
-                session.cancel.set()
-                if session.name:
-                    server.command(["docker", "rm", "-f", session.name])
+                session.close()
 
 
 if __name__ == "__main__":
