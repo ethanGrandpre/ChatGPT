@@ -1,0 +1,129 @@
+"""Exercise the local runtime with real Docker and a scripted model endpoint."""
+import base64
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from egress import Proxy
+import server
+
+TITLE = "Dock Browser Check"
+FILE_CONTENT = "Hello from Dock"
+PAGE = "data:text/html," + quote(f"<title>{TITLE}</title><h1>{TITLE}</h1>")
+
+
+@contextmanager
+def listening(http_server):
+    with http_server:
+        worker = threading.Thread(target=http_server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            http_server.shutdown()
+            worker.join()
+
+
+class Model(BaseHTTPRequestHandler):
+    def do_POST(self):
+        try:
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            image = payload["messages"][-1]["content"][1]["image_url"]["url"]
+            prefix, _, encoded = image.partition(",")
+            assert prefix == "data:image/jpeg;base64"
+            assert base64.b64decode(encoded).startswith(b"\xff\xd8")
+            action = next(self.server.actions)
+            if action["action"] == "reply":
+                assert FILE_CONTENT in payload["messages"][-2]["content"]
+            response = json.dumps({"choices": [{"message": {"content": json.dumps(action)}}]}).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(response)
+        except Exception as error:
+            self.server.failure = error
+            self.send_error(500)
+
+
+def wait_for(check, description, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = check()
+        if value:
+            return value
+        time.sleep(.25)
+    raise AssertionError(f"Timed out waiting for {description}")
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="dock-agent-smoke-") as directory:
+        Path(directory).chmod(0o755)
+        proxy = Proxy(str(Path(directory) / "browser.sock"))
+        provider = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        runtime = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        runtime.gateway_only = False
+        runtime.session = server.Session(directory)
+        server.PORT = runtime.server_port
+        server.LOCAL_ORIGIN = f"http://127.0.0.1:{server.PORT}"
+        server.API_KEY = "smoke-test-only"
+        server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}/v1/chat/completions"
+        provider.failure = None
+        provider.actions = iter([
+            {"action": "key", "text": "Ctrl+l", "message": "Focus the browser address bar."},
+            {"action": "type", "text": PAGE, "message": "Enter the test page address."},
+            {"action": "key", "text": "Return", "message": "Open the test page."},
+            {"action": "terminal", "text": f"echo '{FILE_CONTENT}' > hello.txt; cat hello.txt",
+             "message": "Write and read the file."},
+            {"action": "reply", "message": "Created and verified hello.txt."},
+        ])
+
+        def request(path, data=None):
+            body = json.dumps(data).encode() if data is not None else None
+            headers = {"Origin": server.LOCAL_ORIGIN, "Content-Type": "application/json"}
+            with urlopen(Request(server.LOCAL_ORIGIN + path, body, headers), timeout=24) as response:
+                return response.read()
+
+        def api(path, data=None):
+            return json.loads(request("/_agent/" + path, data))
+
+        session = runtime.session
+        with listening(proxy), listening(provider), listening(runtime):
+            try:
+                assert b"AI Agent Playground" in request("/projects/agent-playground/run.html")
+                assert api("start", {})["desktop"]
+                firefox = ("xdotool", "search", "--onlyvisible", "--class", "firefox")
+                wait_for(lambda: session.execute(*firefox).returncode == 0, "Firefox")
+                assert session.execute(*firefox, "windowactivate", "--sync").returncode == 0
+                assert api("prompt", {"prompt": "Open the test page and create hello.txt."})["running"]
+                assert request("/_agent/frame").startswith(b"\xff\xd8")
+                wait_for(lambda: not api("status")["running"], "the chat task")
+                if provider.failure:
+                    raise provider.failure
+                assert api("status")["messages"][-1]["text"] == "Created and verified hello.txt."
+                assert session.execute("cat", "/home/desktop/workspace/hello.txt").stdout.decode().strip() == FILE_CONTENT
+                assert TITLE in session.execute(*firefox, "getwindowname", "%@").stdout.decode()
+
+                assert server.command(["docker", "rm", "-f", session.name]).returncode == 0
+                try:
+                    request("/_agent/frame")
+                    raise AssertionError("A stopped desktop still returned a screenshot.")
+                except HTTPError as error:
+                    assert error.code == 503
+                assert not api("status")["desktop"]
+                assert api("start", {})["desktop"]
+                assert not api("reset", {})["desktop"]
+                print("Verified chat, Firefox, terminal output, live screenshots, and desktop recovery.")
+            finally:
+                session.cancel.set()
+                if session.name:
+                    server.command(["docker", "rm", "-f", session.name])
+
+
+if __name__ == "__main__":
+    main()

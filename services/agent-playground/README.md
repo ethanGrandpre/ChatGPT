@@ -23,3 +23,7 @@ Open http://127.0.0.1:8790/projects/agent-playground/ and choose **Run playgroun
 3. On the private Dock Worker, set `AGENT_SERVER_URL` to the tunnel's HTTPS origin and `AGENT_SERVER_SECRET` to the matching secret. Deploy the Dock build. Open **AI Agent Playground → Run playground**.
 
 The container uses Docker's default seccomp profile, runs as a non-root user, drops Linux capabilities, and has no Docker socket, host credentials, or project files mounted. The runtime forwards only public HTTPS connections on port 443 through an egress proxy. Public pages can still refuse automation or proxy traffic. Task prompts, screenshots, and tool output are sent to the configured model provider. Use trusted model settings and avoid putting secrets in prompts or desktop files.
+
+## Verify the runtime
+
+After building Dock and the Docker image, run `python3 services/agent-playground/smoke_test.py` from the repository root. The check uses a local scripted model endpoint and a real Docker desktop. It verifies a browser action, a terminal-created file, the live screenshot endpoint, and recovery after the desktop stops. It requires no API key or external website.
