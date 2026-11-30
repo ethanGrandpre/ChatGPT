@@ -4,6 +4,7 @@ const prompt = $('prompt');
 const messages = $('messages');
 const frame = $('frame');
 const feedback = $('feedback');
+const feedStatus = $('feed-status');
 
 let runtime = null;
 let pending = false;
@@ -24,6 +25,10 @@ async function request(path, data) {
   return response;
 }
 
+function describeFeed(text) {
+  if (feedStatus.textContent !== text) feedStatus.textContent = text;
+}
+
 function render() {
   const desktop = Boolean(runtime?.desktop);
   const running = Boolean(runtime?.running);
@@ -36,6 +41,7 @@ function render() {
   $('send').disabled = !runtime?.model || running || pending || !prompt.value.trim();
   if (!desktop) {
     frame.hidden = true;
+    describeFeed('Linux · 1024 × 640');
     if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = undefined;
   }
@@ -84,9 +90,9 @@ async function update(path, data = {}) {
 }
 
 async function poll() {
+  const version = generation;
   try {
     if (!pending) {
-      const version = generation;
       const next = await (await request('status')).json();
       if (version !== generation) return;
       if (!runtime) feedback.textContent = next.model ? '' : 'Configure a model on the runtime to chat.';
@@ -94,7 +100,7 @@ async function poll() {
       render();
     }
   } catch (error) {
-    if (!pending) {
+    if (!pending && version === generation) {
       runtime = null;
       feedback.textContent = error.message;
       render();
@@ -105,9 +111,9 @@ async function poll() {
 }
 
 async function stream() {
+  const version = generation;
   try {
     if (runtime?.desktop && !document.hidden) {
-      const version = generation;
       const blob = await (await request('frame')).blob();
       if (version !== generation || !runtime?.desktop) return;
       const previous = imageUrl;
@@ -115,10 +121,13 @@ async function stream() {
       frame.src = imageUrl;
       frame.hidden = false;
       $('placeholder').hidden = true;
+      describeFeed('Live · Linux · 1024 × 640');
       if (previous) URL.revokeObjectURL(previous);
     }
   } catch {
-    // X11 may be starting or the runtime may be reconnecting.
+    if (version === generation && runtime?.desktop && imageUrl) {
+      describeFeed('Reconnecting · Showing last frame');
+    }
   } finally {
     setTimeout(stream, 750);
   }
