@@ -13,6 +13,7 @@ test('agent runtime stays behind owner access and rejects cross-origin writes', 
   let calls = 0;
   const handler = createHandler({ networkFetch: async () => { calls++; } });
   assert.equal((await handler(request('/_agent/status'), env, access('guest@example.com'))).status, 403);
+  assert.equal((await handler(request('/_agent/models'), env, access('guest@example.com'))).status, 403);
   assert.equal((await handler(request('/_agent/status', {
     headers: { Cookie: '__Host-dock_preview_jane=1' },
   }), env, access(owner))).status, 403);
@@ -20,6 +21,22 @@ test('agent runtime stays behind owner access and rejects cross-origin writes', 
     method: 'POST', headers: { Origin: 'https://other.example', 'Content-Type': 'application/json' }, body: '{}',
   }), env, access(owner))).status, 403);
   assert.equal(calls, 0);
+});
+
+test('model readiness stays distinct from runtime authentication failures', async () => {
+  let status = 200;
+  const handler = createHandler({ networkFetch: async upstream => {
+    assert.equal(upstream.url, 'https://runtime.example/_agent/models');
+    assert.equal(upstream.headers.get('Authorization'), 'Bearer ' + secret);
+    return Response.json({ ollama: { status: 'offline' } }, { status });
+  } });
+  const result = await handler(request('/_agent/models'), env, access(owner));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { ollama: { status: 'offline' } });
+  status = 403;
+  const rejected = await handler(request('/_agent/models'), env, access(owner));
+  assert.equal(rejected.status, 502);
+  assert.match((await rejected.json()).error, /DOCK_ORIGIN/);
 });
 
 test('agent gateway forwards bounded JSON and only its dedicated upstream credentials', async () => {

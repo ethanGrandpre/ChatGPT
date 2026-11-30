@@ -34,6 +34,12 @@ def listening(http_server):
 
 class Model(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/tags":
+            models = [{"name": "local-test:latest"}] if self.server.model_installed else []
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"models": models}).encode())
+            return
         self.server.redirect_followed = True
         self.send_error(400)
 
@@ -114,6 +120,7 @@ def main():
             "openai": ("cloud-test", host + "/v1/chat/completions"),
         }
         provider.failure = None
+        provider.model_installed = False
         provider.redirect_followed = False
         provider.waiting = threading.Event()
         provider.release = threading.Event()
@@ -143,6 +150,9 @@ def main():
         with listening(proxy), listening(provider), listening(runtime):
             try:
                 assert b"AI Agent Playground" in request("/projects/agent-playground/run.html")
+                assert api("models")["ollama"]["status"] == "missing"
+                provider.model_installed = True
+                assert api("models")["ollama"]["status"] == "ready"
                 firefox = ("xdotool", "search", "--onlyvisible", "--class", "firefox")
                 assert not api("status")["desktop"]
                 assert api("prompt", {"prompt": "Open the test page and create hello.txt."})["running"]

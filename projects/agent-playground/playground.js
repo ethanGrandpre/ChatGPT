@@ -5,6 +5,7 @@ const provider = $('provider');
 const messages = $('messages');
 const frame = $('frame');
 const feedback = $('feedback');
+const modelStatus = $('model-status');
 const feedStatus = $('feed-status');
 
 let runtime = null;
@@ -15,9 +16,12 @@ let generation = 0;
 let chosenProvider;
 let autoStartAttempted = false;
 let starting = false;
+let ollamaHealth;
 
 function canSend() {
-  return Boolean(runtime?.providers ? runtime.providers[provider.value] : runtime?.model);
+  const available = runtime?.providers ? runtime.providers[provider.value] : runtime?.model;
+  return Boolean(available && !(provider.value === 'ollama' &&
+    ['missing', 'offline'].includes(ollamaHealth?.status)));
 }
 
 async function request(path, data) {
@@ -52,7 +56,11 @@ function render() {
     ? 'Cloud · OpenAI API (key required)' : 'Cloud · OpenAI API (billed)';
   const defaultProvider = runtime?.defaultProvider;
   provider.value = chosenProvider ?? (runtime?.providers?.[defaultProvider] ? defaultProvider : 'ollama');
-  $('send').disabled = running || pending || !prompt.value.trim();
+  $('send').disabled = running || pending || !canSend() || !prompt.value.trim();
+  const modelMessage = !runtime ? '' : provider.value === 'ollama'
+    ? ollamaHealth?.message ?? 'Checking Ollama…'
+    : runtime.providers?.openai === false ? 'Set OPENAI_API_KEY on the runtime host to use OpenAI.' : '';
+  if (modelStatus.textContent !== modelMessage) modelStatus.textContent = modelMessage;
   $('runtime-setup').hidden = Boolean(runtime);
   if (!desktop) {
     frame.hidden = true;
@@ -121,6 +129,7 @@ async function poll() {
   } catch (error) {
     if (!pending && version === generation) {
       runtime = null;
+      ollamaHealth = undefined;
       feedback.textContent = error.message;
       render();
     }
@@ -149,6 +158,23 @@ async function stream() {
     }
   } finally {
     setTimeout(stream, 750);
+  }
+}
+
+async function checkModels() {
+  try {
+    if (!runtime) {
+      ollamaHealth = undefined;
+      return;
+    }
+    const health = (await (await request('models')).json()).ollama;
+    ollamaHealth = health;
+    render();
+  } catch {
+    ollamaHealth = { status: 'unknown', message: 'Ollama status is unavailable. Send a task to test it.' };
+    render();
+  } finally {
+    setTimeout(checkModels, runtime ? 5000 : 1200);
   }
 }
 
@@ -188,7 +214,7 @@ $('composer').addEventListener('submit', async event => {
   if (!canSend()) {
     feedback.textContent = provider.value === 'openai'
       ? 'Set OPENAI_API_KEY on the runtime host, or choose Local · Ollama.'
-      : 'This runtime has no model configured. Check the runtime setup.';
+      : ollamaHealth?.message ?? 'This runtime has no model configured. Check the runtime setup.';
     return;
   }
   const data = { prompt: value };
@@ -201,3 +227,4 @@ $('composer').addEventListener('submit', async event => {
 render();
 poll();
 stream();
+checkModels();

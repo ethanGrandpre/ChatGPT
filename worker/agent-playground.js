@@ -1,5 +1,6 @@
 const routes = new Map([
   ['/_agent/status', 'GET'],
+  ['/_agent/models', 'GET'],
   ['/_agent/frame', 'GET'],
   ['/_agent/start', 'POST'],
   ['/_agent/prompt', 'POST'],
@@ -26,7 +27,7 @@ export async function agentPlayground(request, env, networkFetch) {
       endpoint.pathname !== '/' || endpoint.search || endpoint.hash) throw Error();
     if (typeof env.AGENT_SERVER_SECRET !== 'string' || env.AGENT_SERVER_SECRET.length < 32) throw Error();
   } catch {
-    return error('Connect the AI Agent Playground runtime to this Dock deployment.', 503);
+    return error('Dock needs the runtime tunnel URL and matching secret in its Worker settings.', 503);
   }
 
   const headers = new Headers({ Authorization: 'Bearer ' + env.AGENT_SERVER_SECRET, Origin: url.origin });
@@ -63,6 +64,9 @@ export async function agentPlayground(request, env, networkFetch) {
     const type = upstream.headers.get('Content-Type')?.split(';')[0].toLowerCase();
     const expected = url.pathname === '/_agent/frame' && upstream.ok ? 'image/jpeg' : 'application/json';
     if (type !== expected) throw Error();
+    if (upstream.status === 403) {
+      return error('The desktop runtime rejected Dock. Check DOCK_ORIGIN and the shared secret.', 502);
+    }
     return new Response(upstream.body, {
       status: upstream.status,
       headers: {

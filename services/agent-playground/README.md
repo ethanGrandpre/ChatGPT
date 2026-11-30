@@ -29,6 +29,8 @@ Open http://127.0.0.1:8790/projects/agent-playground/ and choose **Run playgroun
 2. Connect the loopback runtime to a Cloudflare Tunnel targeting `http://127.0.0.1:8790`. Use a named tunnel and hostname for a stable installation. Gateway mode closes local unauthenticated access.
 3. On the private Dock Worker, set `AGENT_SERVER_URL` to the tunnel's HTTPS origin and `AGENT_SERVER_SECRET` to the matching secret. Deploy the Dock build. Open **AI Agent Playground → Run playground**.
 
+Keep the Python runtime, Ollama and the named tunnel running on the persistent host. Configure their service manager to start them on boot and restart them if they exit. **Runtime offline** means Dock could not reach or authenticate to the Python service. Check the process and tunnel first, then verify that `DOCK_ORIGIN` is the exact private Dock origin (without a trailing slash) and both secrets match. Once the runtime connects, the chat checks Ollama separately. A stopped Ollama service or missing model leaves the desktop and any configured OpenAI option available. The page checks again automatically after Ollama starts or the model pull finishes.
+
 The container uses Docker's default seccomp profile, runs as a non-root user, drops Linux capabilities, and has no Docker socket, host credentials, or project files mounted. The runtime forwards only public HTTPS connections on port 443 through an egress proxy. Public pages can still refuse automation or proxy traffic. Task prompts, screenshots, and tool output are sent to the configured model provider. Use trusted model settings and avoid putting secrets in prompts or desktop files.
 
 ## Verify the runtime

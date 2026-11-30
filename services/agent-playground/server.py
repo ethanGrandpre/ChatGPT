@@ -12,6 +12,7 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
@@ -24,8 +25,10 @@ DOCK_ORIGIN = os.environ.get("DOCK_ORIGIN", "")
 SECRET = os.environ.get("AGENT_SERVER_SECRET", "")
 LOCAL_ORIGIN = f"http://127.0.0.1:{PORT}"
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
+LEGACY_MODEL_URL = os.environ.get("AGENT_MODEL_URL", "")
 DEFAULT_PROVIDER = os.environ.get("AGENT_MODEL_PROVIDER") or (
-    "openai" if API_KEY or os.environ.get("AGENT_MODEL_URL") else "ollama"
+    "ollama" if LEGACY_MODEL_URL.partition("?")[0].endswith("/api/chat")
+    else "openai" if API_KEY or LEGACY_MODEL_URL else "ollama"
 )
 MODELS = {
     "ollama": (
@@ -73,6 +76,28 @@ class RejectModelRedirect(HTTPRedirectHandler):
 
 
 model_http = build_opener(RejectModelRedirect())
+
+
+def ollama_health():
+    model, chat_url = MODELS["ollama"]
+    try:
+        url = urlsplit(chat_url)
+        if not url.path.endswith("/api/chat"):
+            return {"status": "unknown", "message": "Ollama uses a custom endpoint. Send a task to test it."}
+        tags_url = urlunsplit(url._replace(path=url.path[:-len("chat")] + "tags"))
+        with model_http.open(tags_url, timeout=3) as response:
+            models = json.loads(response.read(256 * 1024))
+        name = model if ":" in model.rsplit("/", 1)[-1] else model + ":latest"
+        if any(name in (entry.get("name"), entry.get("model")) for entry in models["models"]):
+            return {"status": "ready", "message": f"Ollama ready · {model}"}
+        return {"status": "missing", "message": f"On the runtime host, run ollama pull {model}."}
+    except HTTPError as error:
+        error.close()
+        return {"status": "unknown", "message": "Ollama’s model list is unavailable. Check the configured endpoint."}
+    except OSError:
+        return {"status": "offline", "message": "Start Ollama on the desktop runtime host, then check again."}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {"status": "unknown", "message": "Ollama returned an invalid model list. Check the configured endpoint."}
 
 
 def model_action(provider, history, frame, task):
@@ -332,6 +357,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send(403, {"error": "Access denied."})
         if self.path == "/_agent/status":
             return self.send(200, self.server.session.state())
+        if self.path == "/_agent/models":
+            return self.send(200, {"ollama": ollama_health()})
         if self.path == "/_agent/frame":
             try:
                 frame = self.server.session.frame()
