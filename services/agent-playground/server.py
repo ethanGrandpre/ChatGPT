@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -38,6 +39,10 @@ def command(args, timeout=18):
     return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
 
 
+class TaskError(Exception):
+    """A task failure with a message safe to show in Dock."""
+
+
 def model_action(history, frame):
     data = {"model": MODEL, "response_format": {"type": "json_object"}, "messages": [
         {"role": "system", "content": INSTRUCTIONS},
@@ -47,8 +52,27 @@ def model_action(history, frame):
     ]}
     request = Request(MODEL_URL, data=json.dumps(data).encode(),
                       headers={"Authorization": "Bearer " + API_KEY, "Content-Type": "application/json"})
-    with urlopen(request, timeout=35) as response:
-        return json.loads(json.load(response)["choices"][0]["message"]["content"])
+    try:
+        with urlopen(request, timeout=35) as response:
+            action = json.loads(json.load(response)["choices"][0]["message"]["content"])
+        if not isinstance(action, dict) or not isinstance(action.get("action"), str):
+            raise ValueError("Expected a desktop action")
+        return action
+    except HTTPError as error:
+        error.close()
+        if error.code in (401, 403):
+            message = "The model provider rejected access. Check the API key and model permissions on the runtime host."
+        elif error.code == 429:
+            message = "The model provider reported a limit. Check the provider quota or try again later."
+        elif error.code in (400, 404, 422):
+            message = "The model provider rejected the request. Check that the configured model supports screenshots and JSON responses."
+        else:
+            message = "The model provider returned an error. Try the task again later."
+        raise TaskError(message) from error
+    except (URLError, TimeoutError) as error:
+        raise TaskError("The runtime could not reach the model. Check the endpoint and network connection.") from error
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise TaskError("The model returned an unreadable desktop action. Try again or check the configured model.") from error
 
 
 class Session:
@@ -175,7 +199,7 @@ class Session:
                 if self.cancel.is_set():
                     break
                 if not frame:
-                    raise RuntimeError("The desktop did not produce a screenshot.")
+                    raise TaskError("The Linux desktop could not provide a screenshot. Restart the desktop and try again.")
                 action = model_action(conversation[-24:], frame)
                 if self.cancel.is_set():
                     break
@@ -191,6 +215,8 @@ class Session:
                 self.cancel.wait(.45)
             self.add("assistant", "Task stopped." if self.cancel.is_set() else "The task reached its action limit. You can send a follow-up.")
             self.history = conversation[-12:]
+        except TaskError as error:
+            self.add("assistant", str(error))
         except Exception as error:
             print(f"Agent task failed: {type(error).__name__}: {getattr(error, 'code', '')}", flush=True)
             self.add("assistant", "The desktop task failed. Check the runtime logs and model configuration, then try again.")

@@ -39,7 +39,10 @@ class Model(BaseHTTPRequestHandler):
             prefix, _, encoded = image.partition(",")
             assert prefix == "data:image/jpeg;base64"
             assert base64.b64decode(encoded).startswith(b"\xff\xd8")
-            action = next(self.server.actions)
+            action = next(self.server.actions, None)
+            if action is None:
+                self.send_error(401, "private-test-provider-detail")
+                return
             if action["action"] == "reply":
                 assert FILE_CONTENT in payload["messages"][-2]["content"]
             response = json.dumps({"choices": [{"message": {"content": json.dumps(action)}}]}).encode()
@@ -115,6 +118,12 @@ def main():
                 assert api("status")["messages"][-1]["text"] == "Created and verified hello.txt."
                 assert session.execute("cat", "/home/desktop/workspace/hello.txt").stdout.decode().strip() == FILE_CONTENT
                 assert TITLE in session.execute(*firefox, "getwindowname", "%@").stdout.decode()
+
+                assert api("prompt", {"prompt": "Check the model connection."})["running"]
+                wait_for(lambda: not api("status")["running"], "the rejected model request")
+                messages = api("status")["messages"]
+                assert "model provider rejected access" in messages[-1]["text"]
+                assert "private-test-provider-detail" not in json.dumps(messages)
 
                 assert server.command(["docker", "rm", "-f", session.name]).returncode == 0
                 try:
