@@ -30,4 +30,15 @@ user_pref("startup.homepage_welcome_url.additional", "");
 user_pref("browser.startup.homepage", "about:blank");
 PREFS
 firefox-esr --no-remote --profile "$HOME/browser" about:blank &
+browser_pid=$!
+for attempt in $(seq 1 100); do
+  if xdotool search --onlyvisible --name '^Agent Terminal$' >/dev/null &&
+     xdotool search --onlyvisible --class firefox windowactivate >/dev/null 2>&1; then
+    touch /tmp/playground-ready
+    break
+  fi
+  kill -0 "$display_pid" "$browser_pid"
+  sleep .2
+done
+test -f /tmp/playground-ready
 wait "$display_pid"

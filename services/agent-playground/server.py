@@ -101,8 +101,8 @@ class Session:
             name = self.name
         if not name:
             return None
-        result = command(["docker", "exec", name, "import", "-window", "root",
-                          "-quality", "64", "jpeg:-"])
+        result = command(["docker", "exec", name, "sh", "-c",
+                          "test -f /tmp/playground-ready && exec import -window root -quality 64 jpeg:-"])
         if result.returncode == 0 and result.stdout:
             return result.stdout
         if b"No such container" in result.stderr or b"is not running" in result.stderr:
@@ -167,8 +167,9 @@ class Session:
                 if self.cancel.is_set():
                     break
                 frame = self.frame()
-                for attempt in range(30):
-                    if frame or not self.name or self.cancel.wait(.2):
+                deadline = time.monotonic() + 24
+                while not frame and self.name and time.monotonic() < deadline:
+                    if self.cancel.wait(.25):
                         break
                     frame = self.frame()
                 if self.cancel.is_set():

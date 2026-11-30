@@ -96,12 +96,19 @@ def main():
         with listening(proxy), listening(provider), listening(runtime):
             try:
                 assert b"AI Agent Playground" in request("/projects/agent-playground/run.html")
-                assert api("start", {})["desktop"]
                 firefox = ("xdotool", "search", "--onlyvisible", "--class", "firefox")
-                wait_for(lambda: session.execute(*firefox).returncode == 0, "Firefox")
-                assert session.execute(*firefox, "windowactivate", "--sync").returncode == 0
+                assert not api("status")["desktop"]
                 assert api("prompt", {"prompt": "Open the test page and create hello.txt."})["running"]
-                assert request("/_agent/frame").startswith(b"\xff\xd8")
+
+                def live_frame():
+                    try:
+                        return request("/_agent/frame").startswith(b"\xff\xd8")
+                    except HTTPError as error:
+                        if error.code != 503:
+                            raise
+                        return False
+
+                wait_for(live_frame, "a live screenshot")
                 wait_for(lambda: not api("status")["running"], "the chat task")
                 if provider.failure:
                     raise provider.failure
