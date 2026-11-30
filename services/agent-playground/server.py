@@ -97,10 +97,21 @@ class Session:
         return command(["docker", "exec", self.name, *args])
 
     def frame(self):
-        if not self.name:
+        with self.lock:
+            name = self.name
+        if not name:
             return None
-        result = self.execute("import", "-window", "root", "-quality", "64", "jpeg:-")
-        return result.stdout if result.returncode == 0 and result.stdout else None
+        result = command(["docker", "exec", name, "import", "-window", "root",
+                          "-quality", "64", "jpeg:-"])
+        if result.returncode == 0 and result.stdout:
+            return result.stdout
+        if b"No such container" in result.stderr or b"is not running" in result.stderr:
+            with self.lock:
+                if self.name == name:
+                    self.name = None
+                    self.history.clear()
+                    self.add("activity", "The desktop stopped. Start a new one to continue.")
+        return None
 
     def state(self):
         with self.lock:
@@ -157,7 +168,7 @@ class Session:
                     break
                 frame = self.frame()
                 for attempt in range(30):
-                    if frame or self.cancel.wait(.2):
+                    if frame or not self.name or self.cancel.wait(.2):
                         break
                     frame = self.frame()
                 if self.cancel.is_set():

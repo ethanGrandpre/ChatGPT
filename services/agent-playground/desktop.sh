@@ -2,10 +2,13 @@
 set -eu
 mkdir -p "$HOME/workspace"
 Xvfb "$DISPLAY" -screen 0 1024x640x24 -nolisten tcp &
+display_pid=$!
 for attempt in $(seq 1 60); do
   if xdotool getdisplaygeometry >/dev/null 2>&1; then break; fi
+  kill -0 "$display_pid"
   sleep .1
 done
+xdotool getdisplaygeometry >/dev/null
 openbox &
 socat TCP-LISTEN:3128,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/browser.sock &
 xterm -fa 'DejaVu Sans Mono' -fs 12 -bg '#111821' -fg '#e3edf2' -geometry 88x12+36+345 -T 'Playground Terminal' -e sh -c 'cd "$HOME/workspace"; exec bash' &
@@ -27,4 +30,4 @@ user_pref("startup.homepage_welcome_url.additional", "");
 user_pref("browser.startup.homepage", "about:blank");
 PREFS
 firefox-esr --no-remote --profile "$HOME/browser" about:blank &
-wait
+wait "$display_pid"
