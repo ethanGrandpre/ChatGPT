@@ -32,11 +32,12 @@ function describeFeed(text) {
 function render() {
   const desktop = Boolean(runtime?.desktop);
   const running = Boolean(runtime?.running);
-  status.textContent = runtime ? running ? 'Working' : desktop ? 'Desktop running' : 'Runtime ready' : 'Runtime offline';
+  const stopping = Boolean(runtime?.stopping);
+  status.textContent = runtime ? stopping ? 'Stopping task' : running ? 'Working' : desktop ? 'Desktop running' : 'Runtime ready' : 'Runtime offline';
   status.dataset.online = String(Boolean(runtime));
   $('start').disabled = !runtime || pending;
   $('start').hidden = desktop;
-  $('stop').disabled = !running || pending;
+  $('stop').disabled = !running || stopping || pending;
   $('reset').disabled = !desktop || running || pending;
   $('send').disabled = !runtime?.model || running || pending || !prompt.value.trim();
   if (!desktop) {

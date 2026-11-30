@@ -150,7 +150,7 @@ class Session:
     def state(self):
         with self.lock:
             return {"desktop": bool(self.name), "model": bool(API_KEY), "running": self.running,
-                    "messages": self.messages[-100:]}
+                    "stopping": self.running and self.cancel.is_set(), "messages": self.messages[-100:]}
 
     def submit(self, prompt):
         with self.lock:
@@ -226,10 +226,11 @@ class Session:
             self.add("assistant", "Task stopped." if self.cancel.is_set() else "The task reached its action limit. You can send a follow-up.")
             self.history = conversation[-12:]
         except TaskError as error:
-            self.add("assistant", str(error))
+            self.add("assistant", "Task stopped." if self.cancel.is_set() else str(error))
         except Exception as error:
             print(f"Agent task failed: {type(error).__name__}: {getattr(error, 'code', '')}", flush=True)
-            self.add("assistant", "The desktop task failed. Check the runtime logs and model configuration, then try again.")
+            message = "Task stopped." if self.cancel.is_set() else "The desktop task failed. Check the runtime logs and model configuration, then try again."
+            self.add("assistant", message)
         finally:
             with self.lock:
                 self.running = False

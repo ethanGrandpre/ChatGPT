@@ -52,6 +52,11 @@ class Model(BaseHTTPRequestHandler):
                 self.send_header("Location", "/another-endpoint")
                 self.end_headers()
                 return
+            if action == "delayed":
+                self.server.waiting.set()
+                if not self.server.release.wait(15):
+                    raise TimeoutError("Smoke test did not release the model response")
+                action = {"action": "terminal", "text": "touch stopped-task.txt", "message": "Unexpected action."}
             if action["action"] == "reply":
                 assert FILE_CONTENT in payload["messages"][-2]["content"]
             response = json.dumps({"choices": [{"message": {"content": json.dumps(action)}}]}).encode()
@@ -87,6 +92,8 @@ def main():
         server.MODEL_URL = f"http://127.0.0.1:{provider.server_port}/v1/chat/completions"
         provider.failure = None
         provider.redirect_followed = False
+        provider.waiting = threading.Event()
+        provider.release = threading.Event()
         provider.actions = iter([
             {"action": "key", "text": "Ctrl+l", "message": "Focus the browser address bar."},
             {"action": "type", "text": PAGE, "message": "Enter the test page address."},
@@ -96,6 +103,7 @@ def main():
             {"action": "reply", "message": "Created and verified hello.txt."},
             "unauthorized",
             "redirect",
+            "delayed",
         ])
 
         def request(path, data=None):
@@ -141,6 +149,14 @@ def main():
                 wait_for(lambda: not api("status")["running"], "the model redirect")
                 assert "model endpoint redirected" in api("status")["messages"][-1]["text"]
                 assert not provider.redirect_followed
+
+                assert api("prompt", {"prompt": "Run a command after waiting."})["running"]
+                assert provider.waiting.wait(12)
+                assert api("stop", {})["stopping"]
+                provider.release.set()
+                wait_for(lambda: not api("status")["running"], "task cancellation")
+                assert api("status")["messages"][-1]["text"] == "Task stopped."
+                assert session.execute("test", "!", "-e", "/home/desktop/workspace/stopped-task.txt").returncode == 0
 
                 assert server.command(["docker", "rm", "-f", session.name]).returncode == 0
                 try:
