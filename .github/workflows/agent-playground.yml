@@ -1,0 +1,31 @@
+name: Test AI Agent Playground runtime
+on:
+  pull_request:
+    paths:
+      - 'services/agent-playground/**'
+      - 'projects/agent-playground/**'
+      - '.github/workflows/agent-playground.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/agent-playground/**'
+      - 'projects/agent-playground/**'
+      - '.github/workflows/agent-playground.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Dock
+        run: npm run build
+      - name: Build the Linux desktop
+        run: docker build -t dock-agent-desktop services/agent-playground
+      - name: Exercise the desktop and chat
+        run: python3 services/agent-playground/smoke_test.py
