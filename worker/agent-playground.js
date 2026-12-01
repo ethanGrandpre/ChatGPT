@@ -2,6 +2,8 @@ const routes = new Map([
   ['/_agent/status', 'GET'],
   ['/_agent/frame', 'GET'],
   ['/_agent/start', 'POST'],
+  ['/_agent/connect', 'POST'],
+  ['/_agent/disconnect', 'POST'],
   ['/_agent/prompt', 'POST'],
   ['/_agent/stop', 'POST'],
   ['/_agent/reset', 'POST'],

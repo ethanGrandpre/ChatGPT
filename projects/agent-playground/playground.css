@@ -86,3 +86,13 @@ footer button { flex: none; }
 }
 
 #runtime-setup { display: inline-block; margin-left: 8px; color: #d7e5ff; font-size: 13px; }
+.api-connect { margin: 0 0 14px; padding: 11px; border: 1px solid var(--line, #d7dce5); border-radius: 9px; background: var(--bg, #edf1f8); }
+.api-connect > div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.api-connect strong { font-size: 11px; }
+.api-connect span { color: var(--muted, #5c6979); text-align: right; }
+.api-connect span[data-online="true"] { color: #43825a; }
+.api-connect #api-form { display: flex; gap: 6px; margin-top: 9px; padding: 0; border: 0; }
+.api-connect input { flex: 1; min-width: 100px; padding: 8px 9px; border: 1px solid var(--line, #d7dce5); border-radius: 7px; background: var(--card, #fff); color: inherit; font: inherit; }
+.api-connect button { padding: 8px 10px; border: 1px solid var(--line, #d7dce5); border-radius: 7px; background: var(--card, #fff); }
+.api-connect p { margin: 8px 0 0; color: var(--muted, #5c6979); font-size: 10px; line-height: 1.5; }
+@media (max-width: 430px) { .api-connect #api-form { flex-wrap: wrap; } .api-connect input { flex-basis: 100%; } }

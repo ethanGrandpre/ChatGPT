@@ -53,3 +53,21 @@ test('agent gateway accepts JPEG frames and rejects unrelated upstream content',
   assert.equal((await handler(request('/_agent/status'), env, access(owner))).status, 502);
   assert.equal((await handler(request('/_agent/status'), { OWNER_EMAIL: owner }, access(owner))).status, 503);
 });
+
+test('agent gateway forwards ephemeral API connect and disconnect commands', async () => {
+  const seen = [];
+  const handler = createHandler({ networkFetch: async upstream => {
+    seen.push({ path: new URL(upstream.url).pathname, body: await upstream.json() });
+    return Response.json({ providers: { ollama: true, openai: true } });
+  } });
+  for (const [path, body] of [['connect', { apiKey: 'sk-test-key-that-is-long-enough' }], ['disconnect', {}]]) {
+    const result = await handler(request('/_agent/' + path, {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }), env, access(owner));
+    assert.equal(result.status, 200);
+  }
+  assert.deepEqual(seen, [
+    { path: '/_agent/connect', body: { apiKey: 'sk-test-key-that-is-long-enough' } },
+    { path: '/_agent/disconnect', body: {} },
+  ]);
+});

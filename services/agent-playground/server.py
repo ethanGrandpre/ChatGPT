@@ -75,7 +75,7 @@ class RejectModelRedirect(HTTPRedirectHandler):
 model_http = build_opener(RejectModelRedirect())
 
 
-def model_action(provider, history, frame, task):
+def model_action(provider, history, frame, task, api_key=""):
     local = provider == "ollama"
     model, model_url = MODELS[provider]
     screenshot = base64.b64encode(frame).decode("ascii")
@@ -88,7 +88,7 @@ def model_action(provider, history, frame, task):
                 "messages": [context, *history[-10:], {"role": "user", "content": prompt,
                                                      "images": [screenshot]}]}
     else:
-        headers["Authorization"] = "Bearer " + API_KEY
+        headers["Authorization"] = "Bearer " + api_key
         data = {"model": model, "response_format": {"type": "json_object"}, "messages": [
             context, *history, {"role": "user", "content": [{"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + screenshot}}]}
@@ -135,6 +135,7 @@ class Session:
         self.cancel = threading.Event()
         self.messages = []
         self.history = {}
+        self.api_key = API_KEY
 
     def start(self):
         with self.lock:
@@ -203,20 +204,33 @@ class Session:
     def state(self):
         with self.lock:
             return {"desktop": bool(self.name), "model": True, "defaultProvider": DEFAULT_PROVIDER,
-                    "providers": {"ollama": True, "openai": bool(API_KEY)}, "running": self.running,
+                    "providers": {"ollama": True, "openai": bool(self.api_key)}, "running": self.running,
                     "stopping": self.running and self.cancel.is_set(), "messages": self.messages[-100:]}
+
+    def connect(self, api_key):
+        if not isinstance(api_key, str) or not 20 <= len(api_key) <= 500 or api_key != api_key.strip() or re.search(r"\s", api_key):
+            raise RuntimeError("Enter a valid OpenAI API key.")
+        with self.lock:
+            self.api_key = api_key
+            self.history.pop("openai", None)
+
+    def disconnect(self):
+        with self.lock:
+            self.api_key = API_KEY
+            self.history.pop("openai", None)
 
     def submit(self, prompt, provider):
         with self.lock:
             if self.running:
                 raise RuntimeError("A task is already running.")
-            if provider == "openai" and not API_KEY:
-                raise RuntimeError("Configure OPENAI_API_KEY on the desktop runtime to chat.")
+            if provider == "openai" and not self.api_key:
+                raise RuntimeError("Connect an OpenAI API key or choose Local · Ollama.")
+            api_key = self.api_key
             self.start()
             self.messages.append({"role": "user", "text": prompt})
             self.cancel.clear()
             self.running = True
-            threading.Thread(target=self.run_task, args=(prompt, provider), daemon=True).start()
+            threading.Thread(target=self.run_task, args=(prompt, provider, api_key), daemon=True).start()
 
     def add(self, role, text):
         with self.lock:
@@ -248,7 +262,7 @@ class Session:
         output = (result.stdout + result.stderr).decode(errors="replace")
         return f"Exit status {result.returncode}. " + output[-3500:]
 
-    def run_task(self, prompt, provider):
+    def run_task(self, prompt, provider, api_key=""):
         conversation = self.history.get(provider, []) + [{"role": "user", "content": prompt}]
         try:
             for _ in range(16):
@@ -264,7 +278,7 @@ class Session:
                     break
                 if not frame:
                     raise TaskError("The Linux desktop could not provide a screenshot. Restart the desktop and try again.")
-                action = model_action(provider, conversation[-24:], frame, prompt)
+                action = model_action(provider, conversation[-24:], frame, prompt, api_key)
                 if self.cancel.is_set():
                     break
                 message = str(action.get("message") or "")[:2000]
@@ -356,6 +370,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send(400, {"error": "Expected a JSON object."})
             if self.path == "/_agent/start":
                 session.start()
+            elif self.path == "/_agent/connect":
+                session.connect(payload.get("apiKey"))
+            elif self.path == "/_agent/disconnect":
+                session.disconnect()
             elif self.path == "/_agent/prompt":
                 prompt = payload.get("prompt")
                 if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 3500:

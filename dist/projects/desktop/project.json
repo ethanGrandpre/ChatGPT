@@ -1,8 +1,9 @@
 {
   "name": "Desktop",
-  "description": "A minimal web desktop for launching your projects on computer or phone.",
-  "collection": "Personal",
+  "description": "A developer-first web desktop with projects, terminal, browser, files, and live system insight.",
+  "collection": "Tools",
   "color": "blue",
   "icon": "desktop",
-  "status": "In progress"
+  "status": "In progress",
+  "desktopOnly": true
 }

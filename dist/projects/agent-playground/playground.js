@@ -50,6 +50,13 @@ function render() {
   const openai = provider.options[1];
   openai.textContent = runtime?.providers?.openai === false
     ? 'Cloud · OpenAI API (key required)' : 'Cloud · OpenAI API (billed)';
+  const connected = Boolean(runtime?.providers?.openai);
+  $('api-state').textContent = !runtime ? 'Runtime offline' : connected ? 'Connected for this runtime session' : 'Not connected';
+  $('api-state').dataset.online = String(connected);
+  $('api-key').disabled = !runtime || pending;
+  $('api-submit').disabled = !runtime || pending;
+  $('api-disconnect').hidden = !connected;
+  $('api-disconnect').disabled = pending;
   const defaultProvider = runtime?.defaultProvider;
   provider.value = chosenProvider ?? (runtime?.providers?.[defaultProvider] ? defaultProvider : 'ollama');
   $('send').disabled = running || pending || !prompt.value.trim();
@@ -176,6 +183,27 @@ prompt.addEventListener('input', render);
 provider.addEventListener('change', () => {
   chosenProvider = provider.value;
   render();
+});
+$('api-submit').addEventListener('click', async () => {
+  const key = $('api-key');
+  if (!key.value.trim() || pending) return;
+  if (await update('connect', { apiKey: key.value.trim() })) {
+    key.value = '';
+    chosenProvider = 'openai';
+    feedback.textContent = 'OpenAI connected. Send a task to verify the key and model access.';
+    render();
+  }
+});
+$('api-key').addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); $('api-submit').click(); }
+});
+$('api-disconnect').addEventListener('click', async () => {
+  if (pending || !confirm('Disconnect the API key from this runtime session?')) return;
+  if (await update('disconnect')) {
+    chosenProvider = runtime?.providers?.ollama ? 'ollama' : undefined;
+    feedback.textContent = 'OpenAI disconnected.';
+    render();
+  }
 });
 $('composer').addEventListener('submit', async event => {
   event.preventDefault();

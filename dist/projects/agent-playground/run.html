@@ -50,6 +50,11 @@
           <option value="ollama">Local · Ollama</option>
           <option value="openai">Cloud · OpenAI API (billed)</option>
         </select>
+        <section id="api-connect" class="api-connect" aria-labelledby="api-connect-title">
+          <div><strong id="api-connect-title">OpenAI connection</strong><span id="api-state">Checking runtime…</span></div>
+          <div id="api-form"><input id="api-key" type="password" autocomplete="off" placeholder="Paste API key" aria-label="OpenAI API key"><button id="api-submit" type="button">Connect</button><button id="api-disconnect" type="button" hidden>Disconnect</button></div>
+          <p>The key is sent only to your private runtime, held in memory, and never saved in Dock or this browser.</p>
+        </section>
         <label for="prompt">Your task</label>
         <textarea id="prompt" rows="3" maxlength="3500" placeholder="Give the agent a task…"></textarea>
         <footer><span id="feedback" role="status"></span><button class="primary" id="send" disabled>Send task ↑</button></footer>
