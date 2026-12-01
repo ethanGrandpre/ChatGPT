@@ -12,7 +12,7 @@ Desktop is Dock’s developer-first workspace. It runs from Dock’s desktop exp
 ## Shortcuts
 
 - `Ctrl/⌘ K` — open the app launcher
-- `Ctrl/⌘ P` — open Projects
+- `Ctrl/⌘ Shift P` — open Projects
 - `Ctrl/⌘ Alt T` — open Terminal
 - `Ctrl/⌘ 1–8` — launch a pinned app
 - `Ctrl/⌘ W` — close the focused window
