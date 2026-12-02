@@ -55,6 +55,16 @@ body.wide .dashboard{max-width:1440px}body.compact .project-row{padding-top:9px;
   color: var(--muted);
 }
 @media (max-width: 600px) {
+  :root[data-accent] .project-row .quick-favorite,
+  :root[data-accent] .project-row .quick-run,
+  :root[data-accent] .project-row .project-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+  }
   #continue-links {
     display: flex;
     flex-wrap: wrap;
